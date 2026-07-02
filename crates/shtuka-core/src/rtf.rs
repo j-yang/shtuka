@@ -4,8 +4,8 @@
 //! added/removed/modified/equal. The output carries no layout information
 //! (column widths, font sizes, borders) — consumers control rendering entirely.
 
-use tate::inline::{inline_segments, Seg, DEFAULT_SIMILARITY, OpType};
-use tate::lines::diff;
+use crate::inline::{inline_segments, Seg, DEFAULT_SIMILARITY, OpType};
+use crate::lines::diff;
 
 use serde::{Deserialize, Serialize};
 

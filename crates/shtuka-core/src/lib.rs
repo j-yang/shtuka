@@ -1,36 +1,71 @@
 //! shtuka-core: clinical trial document diff — CDISC adapter + app features.
 //!
-//! Built on top of [`tate`] (diff algorithms) and [`mumford`] (format engines).
-//! This crate adds:
+//! Built on [`tate`] (tree algebra). This crate owns:
+//! - Format engines (PDF, Word, Excel, PowerPoint, plain text, folders) and
+//!   alignment algorithms (LCS, inline, lines, grid) — formerly the `mumford`
+//!   crate, now internalised.
 //! - CDISC define.xml tree diff with ODM-specific semantics (domain, variable,
 //!   codelist, value-level mapping)
+//! - RTF table diff with styled-cell alignment
 //! - Folder comparison with content-aware Excel fingerprinting
 //! - Version history / changelog with snapshot management
-//! - A unified [`dispatch`] that routes by extension to mumford engines or the
-//!   CDISC XML adapter
+//! - A unified [`dispatch`] that routes by extension to the right engine
 
+// Alignment algorithms (formerly in tate 0.3, then mumford, now here).
+mod lcs;
+pub mod inline;
+pub mod lines;
+pub mod grid;
+pub mod unified;
+
+// Format engines.
+pub mod text;
+pub mod pdf;
+pub mod docx;
+pub mod excel;
+pub mod pptx;
+pub mod folder;
+
+// Clinical-domain modules.
 pub mod rtf;
 pub mod track;
 pub mod xml;
 
-pub use mumford::folder;
-
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-// Re-export mumford's format types so the Tauri layer and frontend can use them
-// through shtuka_core without a separate mumford dependency.
-pub use mumford::docx::DocxResult;
-pub use mumford::excel::ExcelResult;
-pub use mumford::pdf;
-pub use mumford::pptx::PptxResult;
-pub use mumford::text::TextResult;
-pub use crate::rtf::RtfResult;
-
+// Re-export format result types so the Tauri layer and frontend can use them
+// through shtuka_core directly.
+pub use docx::DocxResult;
+pub use excel::ExcelResult;
+pub use pptx::PptxResult;
+pub use text::TextResult;
+pub use rtf::RtfResult;
 pub use track::{Snapshot, SnapshotResult, Track, TrackSummary};
 
-/// Lowercase hex encoding — delegates to mumford.
-pub use mumford::hex as folder_hex;
+/// Lowercase hex encoding.
+pub fn hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        s.push(HEX[(b >> 4) as usize] as char);
+        s.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    s
+}
+
+/// Alias for backwards compatibility with track.rs.
+pub use hex as folder_hex;
+
+/// Extract the local name from a potentially namespace-prefixed XML tag name.
+/// `"w:p"` → `"p"`, `"p"` → `"p"`.
+pub(crate) fn xml_local_name(raw: &[u8]) -> String {
+    let s = String::from_utf8_lossy(raw);
+    match s.rsplit_once(':') {
+        Some((_, local)) => local.to_string(),
+        None => s.into_owned(),
+    }
+}
 
 /// The unified diff result the frontend consumes. Exactly one of the
 /// format-specific fields is set.
@@ -59,9 +94,7 @@ pub struct DiffResult {
 }
 
 /// Dispatch routes a file pair to the right diff engine by extension.
-/// Delegates to mumford for all formats except XML (which goes through the
-/// CDISC define.xml adapter). An empty path on one side means the file is
-/// absent there.
+/// An empty path on one side means the file is absent there.
 pub fn dispatch(path_a: &str, path_b: &str) -> Result<DiffResult, String> {
     let ext = ext_of(path_a)
         .or_else(|| ext_of(path_b))
@@ -75,23 +108,16 @@ pub fn dispatch(path_a: &str, path_b: &str) -> Result<DiffResult, String> {
 
     match ext.as_str() {
         "xlsx" | "xls" | "xlsm" => {
-            // Clinical workbooks (validation logs, SDTM/ADaM specs) are tabular:
-            // a header row (often below a title/metadata block) followed by data
-            // rows, with a fixed set of columns. Detect that header and lock the
-            // columns so a column whose every value changed (e.g. a timestamp
-            // column) stays one modified column instead of being mis-read as a
-            // delete+insert of whole columns. This domain assumption lives here,
-            // not in mumford, which stays format-general.
-            let opts = mumford::excel::ExcelOptions {
+            let opts = excel::ExcelOptions {
                 detect_header: true,
                 lock_columns: true,
             };
-            let r = mumford::excel::excel_diff_with(path_a, path_b, &opts)?;
+            let r = excel::excel_diff_with(path_a, path_b, &opts)?;
             res.file_type = "excel".into();
             res.excel = Some(r);
         }
         "docx" => {
-            let r = mumford::docx::docx_diff(path_a, path_b)?;
+            let r = docx::docx_diff(path_a, path_b)?;
             res.file_type = "docx".into();
             res.docx = Some(r);
         }
@@ -99,17 +125,17 @@ pub fn dispatch(path_a: &str, path_b: &str) -> Result<DiffResult, String> {
             return Err("legacy .doc format not supported (please convert to .docx)".into());
         }
         "rtf" => {
-            let r = crate::rtf::rtf_diff(path_a, path_b)?;
+            let r = rtf::rtf_diff(path_a, path_b)?;
             res.file_type = "rtf".into();
             res.rtf = Some(r);
         }
         "pptx" => {
-            let r = mumford::pptx::pptx_diff(path_a, path_b)?;
+            let r = pptx::pptx_diff(path_a, path_b)?;
             res.file_type = "pptx".into();
             res.pptx = Some(r);
         }
         "pdf" => {
-            let r = mumford::pdf::pdf_diff(path_a, path_b)?;
+            let r = pdf::pdf_diff(path_a, path_b)?;
             res.file_type = "text".into();
             res.text = Some(r);
         }
@@ -119,7 +145,7 @@ pub fn dispatch(path_a: &str, path_b: &str) -> Result<DiffResult, String> {
             res.xml = Some(r);
         }
         _ => {
-            let r = mumford::text::text_diff(path_a, path_b).map_err(|e| e.to_string())?;
+            let r = text::text_diff(path_a, path_b).map_err(|e| e.to_string())?;
             res.file_type = "text".into();
             res.text = Some(r);
         }

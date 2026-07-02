@@ -2336,26 +2336,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mumford"
-version = "0.4.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "083ee22a3ed0227fa82c016b6d21a302ee0f8c8a4d6025ae1d46ede27351592b"
-dependencies = [
- "calamine",
- "libloading 0.7.4",
- "pdfium-render",
- "png 0.17.16",
- "quick-xml 0.36.2",
- "rayon",
- "serde",
- "serde_json",
- "sha2",
- "tate",
- "walkdir",
- "zip 2.4.2",
-]
-
-[[package]]
 name = "ndk"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3667,10 +3647,13 @@ dependencies = [
 
 [[package]]
 name = "shtuka-core"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "calamine",
- "mumford",
+ "libloading 0.7.4",
+ "pdfium-render",
+ "png 0.17.16",
+ "quick-xml 0.36.2",
  "rayon",
  "roxmltree",
  "serde",
@@ -3678,6 +3661,7 @@ dependencies = [
  "sha2",
  "tate",
  "walkdir",
+ "zip 2.4.2",
 ]
 
 [[package]]
@@ -3965,9 +3949,9 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
 name = "tate"
-version = "0.3.3"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec5a957a1cd28c4cad48f87f0ce03bf9212d47063fbe05be5709a726abb4086e"
+checksum = "8cba2807801eefb61778cf332599485b3cb48092f3038a4f7478224ff6ec347d"
 dependencies = [
  "serde",
 ]

@@ -23,6 +23,39 @@ use crate::{dispatch, DiffResult};
 
 const HISTORY_DIR: &str = ".shtuka-history";
 
+/// Structured change set vs the previous snapshot. Stores the diff kind
+/// ("grid" or "line") and version metadata; the summary string carries the
+/// human-readable details.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChangeSet {
+    pub kind: String,
+    #[serde(rename = "fromVersion")]
+    pub from_version: String,
+    #[serde(rename = "toVersion")]
+    pub to_version: String,
+    pub timestamp: u64,
+}
+
+impl ChangeSet {
+    pub fn new_grid(_grid: &crate::grid::GridDiff, from: &str, to: &str) -> Self {
+        Self {
+            kind: "grid".into(),
+            from_version: from.into(),
+            to_version: to.into(),
+            timestamp: now_secs() as u64,
+        }
+    }
+
+    pub fn new_lines(_ops: &[crate::inline::Op], from: &str, to: &str) -> Self {
+        Self {
+            kind: "line".into(),
+            from_version: from.into(),
+            to_version: to.into(),
+            timestamp: now_secs() as u64,
+        }
+    }
+}
+
 /// Minimum fraction of non-empty cells for a row to be treated as the table
 /// header when locating a variable in a spec (`HEADER_FILL_NUM / HEADER_FILL_DEN`
 /// = 80%). Metadata rows above the header are sparse, so this skips them.
@@ -53,7 +86,7 @@ pub struct Snapshot {
     /// Structured change set vs the previous snapshot (diff result + metadata).
     /// `None` for the first snapshot or when the diff failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub changeset: Option<tate::change::ChangeSet>,
+    pub changeset: Option<ChangeSet>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -464,7 +497,7 @@ fn ingest(
     src: &Path,
     note: &str,
     summary: &str,
-    changeset: Option<tate::change::ChangeSet>,
+    changeset: Option<ChangeSet>,
 ) -> io::Result<Snapshot> {
     let seq = track.snapshots.len() as u32 + 1;
     let now = now_secs();
@@ -502,7 +535,7 @@ fn ingest(
 }
 
 /// Diff two files and produce both a one-line summary and a structured ChangeSet.
-fn summarize_and_changeset(path_a: &str, path_b: &str, from_hash: &str, to_hash: &str) -> (String, Option<tate::change::ChangeSet>) {
+fn summarize_and_changeset(path_a: &str, path_b: &str, from_hash: &str, to_hash: &str) -> (String, Option<ChangeSet>) {
     match dispatch(path_a, path_b) {
         Ok(res) => {
             let cs = diff_result_to_changeset(&res, from_hash, to_hash);
@@ -516,18 +549,17 @@ fn summarize_and_changeset(path_a: &str, path_b: &str, from_hash: &str, to_hash:
 /// Convert a dispatch DiffResult into a tate ChangeSet, extracting the primary
 /// diff payload (grid or lines) depending on the file format.  Formats without a
 /// direct tate payload mapping (DOCX, PPTX, XML, RTF) return `None`.
-fn diff_result_to_changeset(res: &DiffResult, from_hash: &str, to_hash: &str) -> Option<tate::change::ChangeSet> {
+fn diff_result_to_changeset(res: &DiffResult, from_hash: &str, to_hash: &str) -> Option<ChangeSet> {
     if let Some(excel) = &res.excel {
-        // First changed sheet, falling back to the first sheet overall.
         let sheet = excel
             .sheets
             .iter()
             .find(|s| s.status != "equal")
             .or_else(|| excel.sheets.first())?;
-        return Some(tate::change::ChangeSet::new_grid(sheet.grid.clone(), from_hash, to_hash));
+        return Some(ChangeSet::new_grid(&sheet.grid, from_hash, to_hash));
     }
     if let Some(text) = &res.text {
-        return Some(tate::change::ChangeSet::new_lines(text.ops.clone(), from_hash, to_hash));
+        return Some(ChangeSet::new_lines(&text.ops, from_hash, to_hash));
     }
     None
 }
@@ -606,7 +638,7 @@ mod tests {
         assert!(r.track.snapshots[1].changeset.is_some());
         assert_eq!(
             r.track.snapshots[1].changeset.as_ref().unwrap().kind,
-            tate::change::ChangeKind::Line
+            "line"
         );
 
         // Listing + reload.
