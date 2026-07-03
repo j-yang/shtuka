@@ -546,9 +546,9 @@ fn summarize_and_changeset(path_a: &str, path_b: &str, from_hash: &str, to_hash:
     }
 }
 
-/// Convert a dispatch DiffResult into a tate ChangeSet, extracting the primary
+/// Convert a dispatch DiffResult into a ChangeSet, extracting the primary
 /// diff payload (grid or lines) depending on the file format.  Formats without a
-/// direct tate payload mapping (DOCX, PPTX, XML, RTF) return `None`.
+/// direct payload mapping (DOCX, PPTX, XML, RTF) return `None`.
 fn diff_result_to_changeset(res: &DiffResult, from_hash: &str, to_hash: &str) -> Option<ChangeSet> {
     if let Some(excel) = &res.excel {
         let sheet = excel
