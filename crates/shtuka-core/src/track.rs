@@ -19,7 +19,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::to_tree::{docx_to_trees, grid_to_trees, lines_to_trees, pptx_to_trees};
+use crate::to_tree::{docx_to_trees, grid_to_trees, lines_to_trees, pptx_to_trees, rtf_to_trees};
 use crate::{dispatch, DiffResult};
 
 // The changelog's structured payload is now tate's ChangeSet — a real, lossless
@@ -522,11 +522,10 @@ fn summarize_and_changeset(path_a: &str, path_b: &str, from_hash: &str, to_hash:
 }
 
 /// Convert a dispatch DiffResult into a tate [`ChangeSet`]: reconstruct the two
-/// sides as trees (via [`crate::to_tree`]), run tate's lossless patch diff, and
-/// tag it with the version hashes. Excel keeps every sheet as a child so the
-/// whole workbook round-trips. Covers Excel, text/PDF, Word, and PowerPoint;
-/// XML and RTF have no tree mapping yet and return `None` (the human summary
-/// still covers them).
+/// sides as trees (via [`crate::to_tree`], or [`crate::xml::xml_trees`] for XML),
+/// run tate's lossless patch diff, and tag it with the version hashes. Excel
+/// keeps every sheet as a child so the whole workbook round-trips. Covers every
+/// format shtuka diffs — Excel, text/PDF, Word, PowerPoint, RTF, and XML.
 fn diff_result_to_changeset(res: &DiffResult, from_hash: &str, to_hash: &str) -> Option<ChangeSet> {
     if let Some(excel) = &res.excel {
         // One workbook tree per side; each sheet is a child subtree.
@@ -550,6 +549,16 @@ fn diff_result_to_changeset(res: &DiffResult, from_hash: &str, to_hash: &str) ->
     if let Some(pptx) = &res.pptx {
         let pair = pptx_to_trees(pptx);
         return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+    }
+    if let Some(rtf) = &res.rtf {
+        let pair = rtf_to_trees(rtf);
+        return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+    }
+    if let Some(xml) = &res.xml {
+        // XML already has a tate TreeNode conversion; diff the two sides directly.
+        if let Some((a, b)) = crate::xml::xml_trees(&xml.xml_a, &xml.xml_b) {
+            return Some(ChangeSet::new_patch(patch_diff(&a, &b), from_hash, to_hash));
+        }
     }
     None
 }

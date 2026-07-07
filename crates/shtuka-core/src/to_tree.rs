@@ -18,6 +18,7 @@ use crate::docx::{Block, DocxResult};
 use crate::grid::{GridDiff, Status};
 use crate::inline::{Op, OpType};
 use crate::pptx::PptxResult;
+use crate::rtf::RtfResult;
 
 /// A reconstructed A/B tree pair, ready for `tate::patch::diff(&a, &b)`.
 pub struct TreePair {
@@ -182,6 +183,47 @@ pub fn pptx_to_trees(res: &PptxResult) -> TreePair {
     TreePair { a, b }
 }
 
+/// Reconstruct the two sides of an RTF table (SAS TLF output) from its aligned
+/// row/cell diff. The tree is `table → row* → (cells as attributes)`: each row
+/// keyed by aligned index, each cell keyed by its column index carrying that
+/// side's text. Mirrors the spreadsheet mapping — a modified cell differs in an
+/// attribute value, an added/removed row appears on one side only.
+pub fn rtf_to_trees(res: &RtfResult) -> TreePair {
+    let mut a = TreeNode::new("table");
+    let mut b = TreeNode::new("table");
+    for (ri, row) in res.rows.iter().enumerate() {
+        let key = format!("r{ri}");
+        let a_present = row.status != "added";
+        let b_present = row.status != "removed";
+        let mut a_row = TreeNode::new("row").with_identity(&key);
+        let mut b_row = TreeNode::new("row").with_identity(&key);
+        for (ci, cell) in row.cells.iter().enumerate() {
+            let col = format!("c{ci}");
+            if a_present {
+                if let Some(c) = &cell.a {
+                    if !c.text.is_empty() {
+                        a_row = a_row.with_attr(&col, &c.text);
+                    }
+                }
+            }
+            if b_present {
+                if let Some(c) = &cell.b {
+                    if !c.text.is_empty() {
+                        b_row = b_row.with_attr(&col, &c.text);
+                    }
+                }
+            }
+        }
+        if a_present {
+            a = a.with_child(a_row);
+        }
+        if b_present {
+            b = b.with_child(b_row);
+        }
+    }
+    TreePair { a, b }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,6 +314,29 @@ mod tests {
             ..Default::default()
         };
         let TreePair { a, b } = docx_to_trees(&res);
+        let p = diff(&a, &b);
+        assert_eq!(apply(&p, &a).unwrap(), b);
+    }
+
+    #[test]
+    fn rtf_pair_roundtrips_through_patch() {
+        use crate::rtf::{Cell, DiffCell, DiffRow, RtfResult};
+        let cell = |st: &str, a: Option<&str>, b: Option<&str>| DiffCell {
+            status: st.into(),
+            a: a.map(|t| Cell { text: t.into(), style: Default::default() }),
+            b: b.map(|t| Cell { text: t.into(), style: Default::default() }),
+            a_segs: vec![],
+            b_segs: vec![],
+        };
+        let res = RtfResult {
+            rows: vec![
+                DiffRow { status: "equal".into(), region: "body".into(), cells: vec![cell("equal", Some("Age"), Some("Age")), cell("equal", Some("52"), Some("52"))] },
+                DiffRow { status: "modified".into(), region: "body".into(), cells: vec![cell("equal", Some("Sex"), Some("Sex")), cell("modified", Some("M"), Some("F"))] },
+                DiffRow { status: "added".into(), region: "body".into(), cells: vec![cell("added", None, Some("Race")), cell("added", None, Some("White"))] },
+            ],
+            ..Default::default()
+        };
+        let TreePair { a, b } = rtf_to_trees(&res);
         let p = diff(&a, &b);
         assert_eq!(apply(&p, &a).unwrap(), b);
     }

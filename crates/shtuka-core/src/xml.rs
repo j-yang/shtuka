@@ -147,6 +147,23 @@ pub fn xml_diff(path_a: &str, path_b: &str) -> Result<XmlResult, String> {
 
 // --- tree diff via tate -----------------------------------------------------
 
+/// Parse both XML documents into tate's [`TreeNode`] representation (the same
+/// conversion the tree diff uses), for callers that want to run tate's patch
+/// algebra directly (e.g. the version-history ChangeSet). Returns `None` if
+/// either side is empty or fails to parse.
+pub fn xml_trees(xml_a: &str, xml_b: &str) -> Option<(TreeNode, TreeNode)> {
+    if xml_a.is_empty() || xml_b.is_empty() {
+        return None;
+    }
+    let da = roxmltree::Document::parse(xml_a).ok()?;
+    let db = roxmltree::Document::parse(xml_b).ok()?;
+    let mut a_map = HashMap::new();
+    let mut b_map = HashMap::new();
+    let ta = convert_node(da.root_element(), &mut a_map);
+    let tb = convert_node(db.root_element(), &mut b_map);
+    Some((ta, tb))
+}
+
 /// tree_diff parses both documents, converts them to tate's format-agnostic
 /// [`TreeNode`] representation, runs [`tate::tree::tree_diff`], then enriches
 /// each structural change with CDISC-specific fields (column mapping, codelist
@@ -643,5 +660,17 @@ mod tests {
         assert_eq!(c.len(), 1);
         assert!(c[0].caption_changed);
         assert!(c[0].items.is_empty());
+    }
+
+    // xml_trees feeds the version-history ChangeSet: its two TreeNodes must yield
+    // a lossless tate patch that turns A back into B.
+    #[test]
+    fn xml_trees_roundtrip_through_patch() {
+        let a = r#"<ODM><ItemDef OID="IT.DM.SEX" Name="SEX" Length="1"/></ODM>"#;
+        let b = r#"<ODM><ItemDef OID="IT.DM.SEX" Name="SEX" Length="2"/></ODM>"#;
+        let (ta, tb) = xml_trees(a, b).unwrap();
+        let p = tate::patch::diff(&ta, &tb);
+        assert!(!p.is_empty());
+        assert_eq!(tate::patch::apply(&p, &ta).unwrap(), tb);
     }
 }
