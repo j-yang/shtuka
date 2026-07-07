@@ -56,18 +56,22 @@ export function DualTree({ comparison, onOpenDiff }: DualTreeProps) {
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       {/* Column headers */}
-      <div className="flex text-xs font-semibold text-gray-500 border-b border-gray-200 bg-gray-50 flex-shrink-0">
-        <div className="flex-1 px-3 py-1.5 border-r border-gray-200 truncate" title={comparison.pathA}>
-          A · {shortPath(comparison.pathA)}
+      <div className="flex border-b border-clay-200 bg-cream-100 flex-shrink-0">
+        <div className="flex-1 px-3 py-2 border-r border-clay-200 truncate flex items-baseline gap-2" title={comparison.pathA}>
+          <span className="eyebrow text-clay-500 bg-clay-200 rounded px-1.5 py-0.5">A</span>
+          <span className="text-xs font-medium text-clay-600 truncate">{shortPath(comparison.pathA)}</span>
         </div>
-        <div className="flex-1 px-3 py-1.5 truncate flex items-center justify-between" title={comparison.pathB}>
-          <span className="truncate">B · {shortPath(comparison.pathB)}</span>
-          <label className="flex items-center gap-1 text-[10px] font-normal text-gray-500 cursor-pointer whitespace-nowrap ml-2">
+        <div className="flex-1 px-3 py-2 truncate flex items-center justify-between gap-2" title={comparison.pathB}>
+          <span className="flex items-baseline gap-2 truncate">
+            <span className="eyebrow text-terra bg-terra-soft rounded px-1.5 py-0.5">B</span>
+            <span className="text-xs font-medium text-clay-600 truncate">{shortPath(comparison.pathB)}</span>
+          </span>
+          <label className="flex items-center gap-1 eyebrow text-clay-400 cursor-pointer whitespace-nowrap ml-2">
             <input
               type="checkbox"
               checked={hideUnchanged}
               onChange={e => setHideUnchanged(e.target.checked)}
-              className="accent-indigo-600"
+              className="accent-terra"
             />
             changes only
           </label>

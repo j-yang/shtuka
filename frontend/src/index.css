@@ -9,31 +9,51 @@ html, body, #root {
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', 'Helvetica Neue', sans-serif;
-  background: #ffffff;
-  color: #1a1a1a;
+  font-family: 'Inter', 'Helvetica Neue', Arial, system-ui, sans-serif;
+  /* Warm ivory canvas + warm near-black text — no cold slate, no pure #000/#fff. */
+  background: #faf9f5;
+  color: #2b2823;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.006em;
 }
 
 * {
   box-sizing: border-box;
 }
 
+/* Quiet, warm scrollbars. */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f8f8f8;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d0d0d0;
-  border-radius: 5px;
+  background: #ddd8ca;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 6px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #b0b0b0;
+  background: #c3bcab;
+  background-clip: content-box;
+}
+
+/* Uppercase micro-label for eyebrow headers (used sparingly). */
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  font-weight: 600;
+  font-size: 10px;
+}
+
+/* Keyboard focus: a soft terracotta ring. */
+:focus-visible {
+  outline: 2px solid #c15f3c;
+  outline-offset: 1px;
 }

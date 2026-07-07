@@ -14,8 +14,16 @@ interface PdfProgress {
   total: number;
 }
 
-// Render width in CSS px; multiplied by devicePixelRatio for crisp output.
-const PAGE_CSS_WIDTH = 520;
+// Nominal CSS width a page column occupies (about half the window). The actual
+// on-screen width is larger when the window is wide, so we render at a
+// supersampled multiple of this and let the browser downscale — much sharper
+// than rendering at 1× and upscaling. The backend clamps the final pixel width
+// to its own max (4000), so this stays safe on huge monitors.
+const PAGE_CSS_WIDTH = 640;
+// Supersample factor on top of devicePixelRatio. 2× makes small table text
+// crisp; pages are rendered lazily (only when scrolled into view) so the cost
+// is bounded to the few visible pages.
+const RENDER_SUPERSAMPLE = 2;
 
 export function PdfPagesView({ pathA, pathB }: PdfPagesViewProps) {
   const [diff, setDiff] = useState<DocDiff | null>(null);
@@ -86,7 +94,7 @@ export function PdfPagesView({ pathA, pathB }: PdfPagesViewProps) {
               <span>{progress.done} / {progress.total} pages</span>
             </div>
             <div className="w-full h-1.5 bg-gray-200 rounded overflow-hidden">
-              <div className="h-full bg-indigo-500 transition-all" style={{ width: `${pct}%` }} />
+              <div className="h-full bg-terra transition-all" style={{ width: `${pct}%` }} />
             </div>
           </div>
         ) : (
@@ -110,7 +118,7 @@ export function PdfPagesView({ pathA, pathB }: PdfPagesViewProps) {
         {diff.changeRows.length > 0 && (
           <button
             onClick={jumpNext}
-            className="ml-auto px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700"
+            className="ml-auto px-2 py-1 rounded bg-terra text-white hover:bg-terra-hover"
           >
             Next change ↓ ({(cursor % diff.changeRows.length) + 1}/{diff.changeRows.length})
           </button>
@@ -203,7 +211,9 @@ function PageCell({
 
   useEffect(() => {
     if (!visible || src || failed) return;
-    const width = Math.round(PAGE_CSS_WIDTH * (window.devicePixelRatio || 1));
+    const width = Math.round(
+      PAGE_CSS_WIDTH * (window.devicePixelRatio || 1) * RENDER_SUPERSAMPLE
+    );
     RenderPdfPage(path, page, width)
       .then(setSrc)
       .catch(() => setFailed(true));
@@ -233,8 +243,12 @@ function PageCell({
   return (
     <div
       ref={ref}
-      className={`relative bg-white rounded shadow-sm overflow-hidden ${
-        changed ? (side === 'a' ? 'ring-2 ring-red-300' : 'ring-2 ring-green-300') : ''
+      className={`relative bg-white border overflow-hidden ${
+        changed
+          ? side === 'a'
+            ? 'border-red-400'
+            : 'border-green-400'
+          : 'border-gray-300'
       }`}
     >
       {src ? (
@@ -267,7 +281,7 @@ function PageCell({
               role="link"
               title={`Go to page ${lk.target + 1}`}
               onClick={() => onLink(side, lk.target)}
-              className="absolute cursor-pointer hover:bg-indigo-400/20 hover:ring-1 hover:ring-indigo-400/60 rounded-[1px]"
+              className="absolute cursor-pointer hover:bg-terra/10 hover:ring-1 hover:ring-terra/50 rounded-[1px]"
               style={{
                 left: `${lk.rect.x * 100}%`,
                 top: `${lk.rect.y * 100}%`,

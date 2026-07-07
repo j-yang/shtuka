@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import { BrandMark } from './BrandMark';
 
 // A low-key "info" button in the header. Opens a small dialog crediting the
-// author and the two diff-engine crates (tate + mumford), each linking to its
-// GitHub repo. Links open in the system browser via the opener plugin; in a
-// plain browser (dev) openUrl is absent, so we fall back to window.open.
+// author and the tate crate (the tree-algebra engine shtuka is built on),
+// linking to its GitHub repo. Links open in the system browser via the opener
+// plugin; in a plain browser (dev) openUrl is absent, so we fall back to
+// window.open.
 const REPOS = {
   tate: 'https://github.com/j-yang/tate',
-  mumford: 'https://github.com/j-yang/mumford',
 };
 
 async function open(url: string) {
@@ -26,7 +27,7 @@ export function About() {
       <button
         onClick={() => setShow(true)}
         title="About shtuka"
-        className="text-[11px] w-5 h-5 flex items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors"
+        className="text-[11px] w-5 h-5 flex items-center justify-center rounded-full text-clay-400 hover:text-clay-800 hover:bg-clay-100 transition-colors"
         aria-label="About"
       >
         ⓘ
@@ -34,40 +35,32 @@ export function About() {
 
       {show && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-clay-800/20"
           onClick={() => setShow(false)}
         >
           <div
-            className="bg-white rounded-lg shadow-xl border border-gray-200 w-[360px] p-5"
+            className="bg-white border border-clay-200 rounded-lg shadow-lg w-[360px] p-5"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center gap-2 mb-3">
-              <span className="font-semibold text-sm tracking-tight bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">
-                shtuka
-              </span>
-              <span className="text-[11px] text-gray-400">a format-aware diff tool</span>
+              <BrandMark size={20} />
+              <span className="font-semibold text-sm tracking-tight text-clay-800">shtuka</span>
+              <span className="eyebrow text-gray-400 ml-1">format-aware diff</span>
             </div>
 
             <p className="text-xs text-gray-600 leading-relaxed mb-3">
-              Created by <span className="font-medium text-gray-800">Jimmy Yang</span>.
+              Created by <span className="font-medium text-clay-800">Jimmy Yang</span>.
             </p>
 
             <p className="text-xs text-gray-500 leading-relaxed">
-              Diff engines powered by{' '}
+              Built on{' '}
               <button
                 onClick={() => open(REPOS.tate)}
-                className="text-indigo-600 hover:underline font-medium"
+                className="text-terra hover:underline font-medium"
               >
                 tate
-              </button>{' '}
-              and{' '}
-              <button
-                onClick={() => open(REPOS.mumford)}
-                className="text-indigo-600 hover:underline font-medium"
-              >
-                mumford
               </button>
-              .
+              , a tree-algebra diff engine.
             </p>
 
             <div className="flex justify-end mt-4">

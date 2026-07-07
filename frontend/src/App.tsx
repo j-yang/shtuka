@@ -7,6 +7,8 @@ import { TrackView } from './components/TrackView';
 import { UpdateChecker } from './components/UpdateChecker';
 import { About } from './components/About';
 import { BugReport } from './components/BugReport';
+import { BrandMark } from './components/BrandMark';
+import { EmptyState } from './components/EmptyState';
 import { Comparison } from './types';
 import { CompareFolders } from '../wailsjs/go/main/App';
 
@@ -58,45 +60,32 @@ export default function App() {
     });
   };
 
+  // Warm nav: quiet clay labels; the active one goes full-strength with a thin
+  // terracotta underline.
   const tab = (m: Mode, text: string) => (
     <button
       onClick={() => setMode(m)}
-      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
-        mode === m ? 'bg-indigo-600 text-white' : 'text-gray-500 hover:bg-gray-100'
+      className={`relative px-0.5 h-14 text-[13px] font-medium transition-colors ${
+        mode === m ? 'text-clay-800' : 'text-clay-500 hover:text-clay-800'
       }`}
     >
       {text}
+      {mode === m && <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-terra" />}
     </button>
   );
 
   return (
-    <div className="h-full flex flex-col bg-white">
-      {/* Thin brand-gradient accent line at the very top. */}
-      <div className="h-0.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-500 flex-shrink-0" />
-      <header className="px-4 py-2.5 border-b border-gray-200 flex items-center justify-between bg-white flex-shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            {/* Brand mark: the Cyrillic ш (shtuka), echoing the app icon. */}
-            <svg width="20" height="20" viewBox="0 0 1024 1024" className="rounded-[5px] shadow-sm" aria-label="shtuka">
-              <defs>
-                <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#6366f1" />
-                  <stop offset="1" stopColor="#7c3aed" />
-                </linearGradient>
-              </defs>
-              <rect width="1024" height="1024" rx="224" fill="url(#brand)" />
-              <g fill="#fff">
-                <rect x="276" y="320" width="92" height="320" rx="18" />
-                <rect x="466" y="320" width="92" height="320" rx="18" />
-                <rect x="656" y="320" width="92" height="320" rx="18" />
-                <rect x="276" y="620" width="472" height="92" rx="18" />
-              </g>
-            </svg>
-            <span className="font-semibold text-sm tracking-tight bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">
+    <div className="h-full flex flex-col bg-cream">
+      {/* Warm masthead: a cream bar over the ivory canvas, single hairline below. */}
+      <header className="px-4 h-14 bg-cream border-b border-clay-100 flex items-center justify-between flex-shrink-0">
+        <div className="flex items-center gap-7">
+          <div className="flex items-center gap-2.5">
+            <BrandMark size={24} />
+            <span className="font-semibold text-[15px] tracking-tight text-clay-800 leading-none">
               shtuka
             </span>
           </div>
-          <div className="flex items-center gap-1 ml-2">
+          <div className="flex items-center gap-6">
             {tab('folders', 'Folders')}
             {tab('files', 'Files')}
             {tab('track', 'Track')}
@@ -104,30 +93,22 @@ export default function App() {
         </div>
         <div className="flex items-center gap-3">
         {mode === 'folders' && comparison && (
-          <div className="flex items-center gap-3 text-xs">
-            <span className="text-gray-500">
-              {comparison.summary.totalA} → {comparison.summary.totalB} files
+          <div className="flex items-center gap-2.5 text-xs">
+            <span className="text-clay-400 tabular-nums">
+              {comparison.summary.totalA} → {comparison.summary.totalB}
             </span>
-            <span className="w-px h-3 bg-gray-200" />
+            <span className="w-px h-3 bg-clay-200" />
             {comparison.summary.modified > 0 && (
-              <span className="text-amber-700">
-                <strong>{comparison.summary.modified}</strong> modified
-              </span>
+              <span className="text-amber-600"><strong>{comparison.summary.modified}</strong> mod</span>
             )}
             {comparison.summary.added > 0 && (
-              <span className="text-green-700">
-                <strong>+{comparison.summary.added}</strong>
-              </span>
+              <span className="text-green-600"><strong>+{comparison.summary.added}</strong></span>
             )}
             {comparison.summary.removed > 0 && (
-              <span className="text-red-700">
-                <strong>−{comparison.summary.removed}</strong>
-              </span>
+              <span className="text-red-500"><strong>−{comparison.summary.removed}</strong></span>
             )}
             {comparison.summary.renamed > 0 && (
-              <span className="text-blue-700">
-                <strong>~{comparison.summary.renamed}</strong> renamed
-              </span>
+              <span className="text-sky-600"><strong>~{comparison.summary.renamed}</strong></span>
             )}
           </div>
         )}
@@ -158,13 +139,7 @@ export default function App() {
             {comparison ? (
               <DualTree comparison={comparison} onOpenDiff={openDiff} />
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
-                <div className="text-4xl mb-2 bg-gradient-to-br from-indigo-400 to-violet-400 bg-clip-text text-transparent">⇌</div>
-                <div className="text-sm">Select two folders and click Compare</div>
-                <div className="text-xs mt-1 text-gray-300">
-                  Supports text, CSV, Excel (.xlsx), Word (.docx), PDF, RTF
-                </div>
-              </div>
+              <EmptyState kind="folders" />
             )}
 
             {diffTarget && (

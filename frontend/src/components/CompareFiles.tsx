@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { FilePicker } from './FilePicker';
 import { DiffView } from './DiffView';
+import { EmptyState } from './EmptyState';
 
 function baseName(p: string): string {
   return p.split(/[/\\]/).pop() || p;
@@ -14,30 +15,20 @@ export function CompareFiles() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden relative">
-      <div className="border-b border-gray-200 p-4 bg-white flex-shrink-0">
-        <div className="flex gap-3 items-end">
-          <FilePicker label="File A" value={fileA} onChange={setFileA} />
-          <div className="text-gray-400 pb-2">→</div>
-          <FilePicker label="File B" value={fileB} onChange={setFileB} />
-          <button
-            onClick={() => setActive({ a: fileA, b: fileB })}
-            disabled={!fileA || !fileB}
-            className="px-6 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
-          >
-            Compare
-          </button>
-        </div>
-        <div className="text-[11px] text-gray-400 mt-2">
-          The two files need not share a name — shtuka diffs by content and format.
-        </div>
+      <div className="border-b border-clay-100 bg-cream flex gap-3 items-end px-4 py-3 flex-shrink-0">
+        <FilePicker label="File A — old" value={fileA} onChange={setFileA} />
+        <div className="text-clay-300 pb-2 select-none">→</div>
+        <FilePicker label="File B — new" value={fileB} onChange={setFileB} />
+        <button
+          onClick={() => setActive({ a: fileA, b: fileB })}
+          disabled={!fileA || !fileB}
+          className="px-6 py-2 rounded-md bg-terra text-white text-sm font-medium hover:bg-terra-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+        >
+          Compare
+        </button>
       </div>
 
-      {!active && (
-        <div className="flex-1 flex flex-col items-center justify-center text-gray-400">
-          <div className="text-4xl mb-2 opacity-30">⇌</div>
-          <div className="text-sm">Pick two files and click Compare</div>
-        </div>
-      )}
+      {!active && <EmptyState kind="files" />}
 
       {active && (
         <DiffView

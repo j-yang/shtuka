@@ -76,7 +76,7 @@ export function ExcelDiffPane({ result, trackContext }: { result: ExcelResult; t
           {hiddenCount > 0 && (
             <button
               onClick={() => setShowAllSheets(true)}
-              className="text-[11px] text-indigo-600 hover:underline whitespace-nowrap"
+              className="text-[11px] text-terra hover:underline whitespace-nowrap"
             >
               show {hiddenCount} unchanged sheet{hiddenCount > 1 ? 's' : ''}
             </button>
@@ -94,7 +94,7 @@ export function ExcelDiffPane({ result, trackContext }: { result: ExcelResult; t
               type="checkbox"
               checked={showAllRows}
               onChange={e => setShowAllRows(e.target.checked)}
-              className="accent-indigo-600"
+              className="accent-terra"
             />
             show unchanged rows
           </label>
@@ -189,24 +189,37 @@ function SheetGrid({
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   // Per-column pixel widths, keyed by column index. Unset = DEFAULT_COL_W.
   const [widths, setWidths] = useState<Record<number, number>>({});
-  const drag = useRef<{ ci: number; startX: number; startW: number } | null>(null);
+  // Ref to the <colgroup> so a drag can resize the target <col> DIRECTLY in the
+  // DOM without a React re-render per mousemove — re-rendering thousands of grid
+  // rows on every mouse event froze the UI. State is committed once on mouseup.
+  const colgroupRef = useRef<HTMLTableColElement | null>(null);
+  const drag = useRef<{ ci: number; startX: number; startW: number; w: number } | null>(null);
 
   const colW = (ci: number) => widths[ci] ?? DEFAULT_COL_W;
 
   const onDragStart = (ci: number, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    drag.current = { ci, startX: e.clientX, startW: colW(ci) };
+    drag.current = { ci, startX: e.clientX, startW: colW(ci), w: colW(ci) };
+    // The first <col> is the row-number column, so data column `ci` is child ci+1.
+    const colEl = colgroupRef.current?.querySelectorAll('col')[ci + 1] as
+      | HTMLTableColElement
+      | undefined;
     const onMove = (ev: MouseEvent) => {
       if (!drag.current) return;
       const dx = ev.clientX - drag.current.startX;
       const w = Math.max(MIN_COL_W, Math.round(drag.current.startW + dx));
-      setWidths(prev => ({ ...prev, [drag.current!.ci]: w }));
+      drag.current.w = w;
+      // Mutate the DOM directly — cheap, no React reconciliation of the grid.
+      if (colEl) colEl.style.width = `${w}px`;
     };
     const onUp = () => {
+      const d = drag.current;
       drag.current = null;
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      // Commit the final width to state once, so it persists across re-renders.
+      if (d) setWidths(prev => ({ ...prev, [d.ci]: d.w }));
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -254,7 +267,7 @@ function SheetGrid({
   return (
     <div className="flex-1 overflow-auto" style={{ fontSize: `${(BASE_FONT_PT * zoom).toFixed(2)}pt` }}>
       <table className="border-collapse font-mono" style={{ tableLayout: 'fixed', width: 'max-content' }}>
-        <colgroup>
+        <colgroup ref={colgroupRef as React.Ref<HTMLTableColElement>}>
           <col style={{ width: ROWNUM_COL_W }} />
           {sheet.columns.map((_, ci) => (
             <col key={ci} style={{ width: colW(ci) }} />
@@ -283,7 +296,7 @@ function SheetGrid({
                 {/* Drag handle on the right edge to resize this column. */}
                 <span
                   onMouseDown={e => onDragStart(ci, e)}
-                  className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize hover:bg-indigo-400/60"
+                  className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize hover:bg-terra/60"
                   title="Drag to resize column"
                 />
               </th>
@@ -388,7 +401,7 @@ function Row({ row, onVar }: { row: GridRow; onVar?: (varName: string) => void }
             key={ci}
             onClick={() => onVar!(varName)}
             title={`View "${varName}" history across versions`}
-            className="border border-gray-200 px-2 py-1 whitespace-nowrap truncate text-indigo-700 underline decoration-dotted cursor-pointer hover:bg-indigo-50"
+            className="border border-gray-200 px-2 py-1 whitespace-nowrap truncate text-terra underline decoration-dotted cursor-pointer hover:bg-terra-soft"
           >
             {c.new || c.old}
           </td>

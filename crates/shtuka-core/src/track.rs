@@ -580,10 +580,8 @@ fn summarize(res: &DiffResult) -> String {
     }
     if let Some(d) = &res.docx {
         return format!(
-            "{} ¶ added, {} modified, {} deleted",
-            d.added_p.len(),
-            d.modified_p.len(),
-            d.deleted_p.len()
+            "{} added, {} modified, {} removed",
+            d.added, d.modified, d.removed
         );
     }
     if let Some(t) = &res.text {
