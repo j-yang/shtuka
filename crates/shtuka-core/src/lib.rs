@@ -17,6 +17,7 @@ pub mod inline;
 pub mod lines;
 pub mod grid;
 pub mod unified;
+pub mod to_tree;
 
 // Format engines.
 pub mod text;

@@ -3950,8 +3950,6 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 [[package]]
 name = "tate"
 version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa8146c79fb635dc3e1ed5a049885c8705a0aea2db3a6a0f9e635bc4fc5a67ba"
 dependencies = [
  "serde",
 ]
