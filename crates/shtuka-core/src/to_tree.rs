@@ -14,8 +14,10 @@
 
 use tate::tree::TreeNode;
 
+use crate::docx::{Block, DocxResult};
 use crate::grid::{GridDiff, Status};
 use crate::inline::{Op, OpType};
+use crate::pptx::PptxResult;
 
 /// A reconstructed A/B tree pair, ready for `tate::patch::diff(&a, &b)`.
 pub struct TreePair {
@@ -103,6 +105,83 @@ pub fn lines_to_trees(ops: &[Op]) -> TreePair {
     TreePair { a, b }
 }
 
+/// Reconstruct the two sides of a Word document from its aligned block diff.
+/// The tree is `document → block*`, each block identified by its aligned row
+/// index so equal/modified blocks pair up and added/removed blocks appear on one
+/// side only. A block's payload is captured as node text/attrs: a paragraph's
+/// text, a table's flattened cells, an image's content hash — enough for a
+/// lossless patch that records exactly what changed.
+pub fn docx_to_trees(res: &DocxResult) -> TreePair {
+    let mut a = TreeNode::new("document");
+    let mut b = TreeNode::new("document");
+    for (i, row) in res.rows.iter().enumerate() {
+        let key = format!("b{i}");
+        if let Some(block) = &row.a {
+            a = a.with_child(block_to_node(&key, block));
+        }
+        if let Some(block) = &row.b {
+            b = b.with_child(block_to_node(&key, block));
+        }
+    }
+    TreePair { a, b }
+}
+
+fn block_to_node(key: &str, block: &Block) -> TreeNode {
+    match block {
+        Block::Paragraph { text, heading, .. } => {
+            let mut n = TreeNode::new("p").with_identity(key).with_text(text);
+            if *heading > 0 {
+                n = n.with_attr("heading", heading.to_string());
+            }
+            n
+        }
+        Block::Table { rows } => {
+            let flat = rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
+            TreeNode::new("table").with_identity(key).with_text(flat)
+        }
+        Block::Image { hash, .. } => {
+            // The content hash is the diff key: a swapped image changes it.
+            TreeNode::new("image").with_identity(key).with_attr("hash", hash)
+        }
+    }
+}
+
+/// Reconstruct the two sides of a PowerPoint deck from its aligned slide diff.
+/// The tree is `deck → slide*`, each slide identified by its aligned index, its
+/// text the joined content of that side's ops (old for A, new for B).
+pub fn pptx_to_trees(res: &PptxResult) -> TreePair {
+    let mut a = TreeNode::new("deck");
+    let mut b = TreeNode::new("deck");
+    for (i, slide) in res.slides.iter().enumerate() {
+        let key = format!("s{i}");
+        // Rebuild each side's slide text from the op stream: A keeps old lines,
+        // B keeps new lines. equal/replace contribute to both; delete to A only,
+        // insert to B only.
+        let mut a_lines: Vec<&str> = Vec::new();
+        let mut b_lines: Vec<&str> = Vec::new();
+        for op in &slide.ops {
+            match op.typ {
+                OpType::Equal | OpType::Replace => {
+                    a_lines.push(&op.old);
+                    b_lines.push(&op.new);
+                }
+                OpType::Delete => a_lines.push(&op.old),
+                OpType::Insert => b_lines.push(&op.new),
+            }
+        }
+        // A slide present on a side gets a node; status tells us which sides.
+        let a_present = slide.status != "added";
+        let b_present = slide.status != "removed";
+        if a_present {
+            a = a.with_child(TreeNode::new("slide").with_identity(&key).with_text(a_lines.join("\n")));
+        }
+        if b_present {
+            b = b.with_child(TreeNode::new("slide").with_identity(&key).with_text(b_lines.join("\n")));
+        }
+    }
+    TreePair { a, b }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,5 +256,39 @@ mod tests {
             old_segs: vec![],
             new_segs: vec![],
         }
+    }
+
+    #[test]
+    fn docx_pair_roundtrips_through_patch() {
+        use crate::docx::{Block, DocxResult, DocxRow};
+        let para = |t: &str| Block::Paragraph { runs: vec![], text: t.into(), align: String::new(), heading: 0 };
+        let res = DocxResult {
+            rows: vec![
+                DocxRow { status: "equal".into(), a: Some(para("Intro")), b: Some(para("Intro")), a_segs: vec![], b_segs: vec![] },
+                DocxRow { status: "modified".into(), a: Some(para("old body")), b: Some(para("new body")), a_segs: vec![], b_segs: vec![] },
+                DocxRow { status: "added".into(), a: None, b: Some(Block::Image { data_url: "d".into(), hash: "abc".into(), w: 0, h: 0 }), a_segs: vec![], b_segs: vec![] },
+                DocxRow { status: "removed".into(), a: Some(Block::Table { rows: vec![vec!["x".into()]] }), b: None, a_segs: vec![], b_segs: vec![] },
+            ],
+            ..Default::default()
+        };
+        let TreePair { a, b } = docx_to_trees(&res);
+        let p = diff(&a, &b);
+        assert_eq!(apply(&p, &a).unwrap(), b);
+    }
+
+    #[test]
+    fn pptx_pair_roundtrips_through_patch() {
+        use crate::pptx::{PptxResult, SlideDiff};
+        let res = PptxResult {
+            slides: vec![
+                SlideDiff { status: "equal".into(), slide_a: 1, slide_b: 1, ops: vec![Op::equal(0, 0, "Title", "Title")] },
+                SlideDiff { status: "modified".into(), slide_a: 2, slide_b: 2, ops: vec![Op::replace(0, 0, "old", "new", vec![], vec![])] },
+                SlideDiff { status: "added".into(), slide_a: 0, slide_b: 3, ops: vec![Op::insert(0, "brand new slide")] },
+            ],
+            ..Default::default()
+        };
+        let TreePair { a, b } = pptx_to_trees(&res);
+        let p = diff(&a, &b);
+        assert_eq!(apply(&p, &a).unwrap(), b);
     }
 }
