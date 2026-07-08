@@ -1,18 +1,18 @@
-//! Format → `tate::TreeNode` conversion, the on-ramp that lets shtuka's version
-//! history ride on tate's patch/change algebra.
+//! Format → `crate::treediff::TreeNode` conversion, the on-ramp that lets shtuka's version
+//! history ride on the tree patch/change algebra.
 //!
 //! Each format engine already computes an *aligned* diff (a [`grid::GridDiff`],
 //! a line op stream, …). From that aligned result we reconstruct the two source
-//! sides as [`TreeNode`] trees — a stable identity per row/line so tate matches
+//! sides as [`TreeNode`] trees — a stable identity per row/line so the diff matches
 //! them positionally-but-keyed rather than re-diffing from scratch. Feeding both
-//! trees to [`tate::patch::diff`] then yields a *lossless* [`tate::patch::Patch`]
+//! trees to [`crate::treediff::patch::diff`] then yields a *lossless* [`crate::treediff::patch::Patch`]
 //! (round-trippable, invertible, composable), which we wrap in a
-//! [`tate::change::ChangeSet`] for the snapshot manifest.
+//! [`crate::treediff::change::ChangeSet`] for the snapshot manifest.
 //!
-//! tate stays a pure tree algebra: the alignment (the hard, format-specific
-//! part) lives here in shtuka; tate only receives the finished trees.
+//! the tree algebra stays pure: the alignment (the hard, format-specific
+//! part) lives here; the algebra only receives the finished trees.
 
-use tate::tree::TreeNode;
+use crate::treediff::tree::TreeNode;
 
 use crate::docx::{Block, DocxResult};
 use crate::grid::{GridDiff, Status};
@@ -20,7 +20,7 @@ use crate::inline::{Op, OpType};
 use crate::pptx::PptxResult;
 use crate::rtf::RtfResult;
 
-/// A reconstructed A/B tree pair, ready for `tate::patch::diff(&a, &b)`.
+/// A reconstructed A/B tree pair, ready for `crate::treediff::patch::diff(&a, &b)`.
 pub struct TreePair {
     pub a: TreeNode,
     pub b: TreeNode,
@@ -32,9 +32,9 @@ pub struct TreePair {
 /// its aligned position in the diff (so row *i* on side A matches row *i* on
 /// side B — the alignment the grid engine already found), and each cell becomes
 /// an attribute keyed by its column name. A row absent on one side contributes
-/// no node there, so tate sees it as an add/remove; a modified cell differs in
-/// its attribute value, so tate sees a modify. This reproduces the grid diff
-/// exactly, but as a lossless tate patch.
+/// no node there, so treediff sees it as an add/remove; a modified cell differs in
+/// its attribute value, so treediff sees a modify. This reproduces the grid diff
+/// exactly, but as a lossless patch.
 pub fn grid_to_trees(sheet_name: &str, grid: &GridDiff) -> TreePair {
     let col_name = |ci: usize| -> String {
         grid.columns
@@ -227,7 +227,7 @@ pub fn rtf_to_trees(res: &RtfResult) -> TreePair {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tate::patch::{apply, diff};
+    use crate::treediff::patch::{apply, diff};
 
     #[test]
     fn grid_pair_roundtrips_through_patch() {

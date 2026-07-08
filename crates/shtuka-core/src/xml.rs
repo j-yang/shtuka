@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use tate::tree::{tree_diff as tate_tree_diff, AttrChange, ChangeKind, TreeNode};
+use crate::treediff::tree::{tree_diff as tate_tree_diff, AttrChange, ChangeKind, TreeNode};
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct XmlResult {
@@ -145,10 +145,10 @@ pub fn xml_diff(path_a: &str, path_b: &str) -> Result<XmlResult, String> {
     Ok(res)
 }
 
-// --- tree diff via tate -----------------------------------------------------
+// --- tree diff via treediff -----------------------------------------------------
 
-/// Parse both XML documents into tate's [`TreeNode`] representation (the same
-/// conversion the tree diff uses), for callers that want to run tate's patch
+/// Parse both XML documents into the [`TreeNode`] representation (the same
+/// conversion the tree diff uses), for callers that want to run the patch
 /// algebra directly (e.g. the version-history ChangeSet). Returns `None` if
 /// either side is empty or fails to parse.
 pub fn xml_trees(xml_a: &str, xml_b: &str) -> Option<(TreeNode, TreeNode)> {
@@ -164,8 +164,8 @@ pub fn xml_trees(xml_a: &str, xml_b: &str) -> Option<(TreeNode, TreeNode)> {
     Some((ta, tb))
 }
 
-/// tree_diff parses both documents, converts them to tate's format-agnostic
-/// [`TreeNode`] representation, runs [`tate::tree::tree_diff`], then enriches
+/// tree_diff parses both documents, converts them to the format-agnostic
+/// [`TreeNode`] representation, runs [`crate::treediff::tree::tree_diff`], then enriches
 /// each structural change with CDISC-specific fields (column mapping, codelist
 /// term diffs, OID parsing).
 fn tree_diff(xml_a: &str, xml_b: &str) -> Result<Vec<XmlChange>, String> {
@@ -173,7 +173,7 @@ fn tree_diff(xml_a: &str, xml_b: &str) -> Result<Vec<XmlChange>, String> {
     let db = roxmltree::Document::parse(xml_b).map_err(|e| format!("parse B: {e}"))?;
 
     // OID → original roxmltree node, so CDISC enrichment (which needs to inspect
-    // child element signatures) can look nodes up by identity after tate returns.
+    // child element signatures) can look nodes up by identity after treediff returns.
     let mut a_map: HashMap<String, roxmltree::Node> = HashMap::new();
     let mut b_map: HashMap<String, roxmltree::Node> = HashMap::new();
     let ta = convert_node(da.root_element(), &mut a_map);
@@ -199,7 +199,7 @@ fn tree_diff(xml_a: &str, xml_b: &str) -> Result<Vec<XmlChange>, String> {
             .filter(|k| !k.is_empty() && k != "(text changed)")
             .collect();
 
-        // tate reports Added/Modified from the B side, Removed from the A side —
+        // treediff reports Added/Modified from the B side, Removed from the A side —
         // mirror that to fetch the Name attribute used for ItemDef var_name.
         let primary = match tc.kind {
             ChangeKind::Removed => a_map.get(&oid).copied(),
@@ -278,10 +278,10 @@ fn tree_diff(xml_a: &str, xml_b: &str) -> Result<Vec<XmlChange>, String> {
 /// Convert a roxmltree element into a format-agnostic [`TreeNode`].
 ///
 /// Identity is set from `OID` (or `Name` when absent) — exactly the attributes
-/// that give a node a rendered anchor, so tate's "identity = locatable" rule
+/// that give a node a rendered anchor, so treediff's "identity = locatable" rule
 /// matches CDISC's notion of a listable node. Other key-like attributes
 /// (CodedValue, ItemOID, …) are intentionally left unset: those elements stay
-/// positional in tate and bubble up to their nearest OID/Name ancestor, which is
+/// positional in treediff and bubble up to their nearest OID/Name ancestor, which is
 /// what gets enriched (e.g. a CodeList surfaces when its terms change). Every
 /// locatable node is also recorded in `map` for later CDISC enrichment.
 fn convert_node<'a, 'input: 'a>(
@@ -329,7 +329,7 @@ fn convert_node<'a, 'input: 'a>(
     }
 }
 
-/// Format a tate [`AttrChange`] as "name: old → new" (with `(added)`/`(removed)`
+/// Format a treediff [`AttrChange`] as "name: old → new" (with `(added)`/`(removed)`
 /// markers for attributes present on only one side), matching the prior
 /// roxmltree-based attr_diffs output.
 fn format_attr_change(c: &AttrChange) -> String {
@@ -663,14 +663,14 @@ mod tests {
     }
 
     // xml_trees feeds the version-history ChangeSet: its two TreeNodes must yield
-    // a lossless tate patch that turns A back into B.
+    // a lossless patch that turns A back into B.
     #[test]
     fn xml_trees_roundtrip_through_patch() {
         let a = r#"<ODM><ItemDef OID="IT.DM.SEX" Name="SEX" Length="1"/></ODM>"#;
         let b = r#"<ODM><ItemDef OID="IT.DM.SEX" Name="SEX" Length="2"/></ODM>"#;
         let (ta, tb) = xml_trees(a, b).unwrap();
-        let p = tate::patch::diff(&ta, &tb);
+        let p = crate::treediff::patch::diff(&ta, &tb);
         assert!(!p.is_empty());
-        assert_eq!(tate::patch::apply(&p, &ta).unwrap(), tb);
+        assert_eq!(crate::treediff::patch::apply(&p, &ta).unwrap(), tb);
     }
 }

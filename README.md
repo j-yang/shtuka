@@ -23,27 +23,19 @@ shtuka is a [Tauri v2](https://tauri.app) desktop app: a Rust backend driving a
 React + TypeScript + Tailwind frontend in the system webview (WebView2 on
 Windows).
 
-The pure algorithmic core lives in **one standalone Rust crate** developed
-alongside shtuka and published to [crates.io](https://crates.io):
-
-| Crate | Role | Repository |
-|---|---|---|
-| [**`tate`**](https://github.com/j-yang/tate) | Self-contained structured diff library — line diff, grid alignment, tree comparison. The pure algorithmic core (Myers/patience/Hirschberg, key-aligned rows, tree diff) with no format or GUI dependencies. | <https://github.com/j-yang/tate> |
-
-`shtuka-core` builds on `tate`, adding the format-aware diff engines (PDF, Word,
-Excel, RTF, PowerPoint, plain text — alignment via LCS/inline/lines/grid), the
-CDISC `define.xml` tree-diff (ODM semantics on top of `tate`'s tree
-comparison), folder comparison with content-aware Excel fingerprinting, and
-snapshot/version-history tracking. It routes a file pair to the right engine by
-extension via `dispatch()`.
+Everything lives in **`shtuka-core`**, a self-contained, GUI-free Rust crate
+that is fully unit-tested. It owns both the structured diff algebra (tree diff,
+lossless patch, change sets) and the format-aware engines built on top of it —
+so there are no external diff-engine dependencies.
 
 ```
 shtuka/
 ├── Cargo.toml                   # Rust workspace
 ├── crates/
-│   └── shtuka-core/             # tate adapter + format engines (no GUI deps, tested)
+│   └── shtuka-core/             # diff algebra + format engines (no GUI deps, tested)
 │       └── src/
 │           ├── lib.rs           # DiffResult + dispatch() — route by file type
+│           ├── treediff/        # tree diff / lossless patch / change-set algebra
 │           ├── pdf.rs / docx.rs / excel.rs / pptx.rs / text.rs  # format engines
 │           ├── lcs.rs / inline.rs / lines.rs / grid.rs          # alignment
 │           ├── xml.rs           # CDISC define.xml tree diff (ODM semantics)
@@ -71,9 +63,6 @@ shtuka/
   - **Linux**: `webkit2gtk-4.1`, `libgtk-3-dev`, `librsvg2-dev`, `pkg-config`
   - **macOS**: Xcode command-line tools
 
-The `tate` crate is pulled automatically from crates.io by Cargo — no extra
-setup needed.
-
 ### Develop
 
 ```bash
@@ -90,16 +79,14 @@ npm run tauri:build
 # Windows output: src-tauri/target/release/bundle/{nsis,msi}/...
 ```
 
-## Testing the core adapter
+## Testing the core
 
-The core adapter is independent of the GUI and can be tested anywhere Rust runs:
+`shtuka-core` is independent of the GUI and can be tested anywhere Rust runs
+(the diff algebra, alignment engines, and format engines all have unit tests):
 
 ```bash
 cargo test -p shtuka-core
 ```
-
-(The underlying diff algorithms have their own test suite in the
-[`tate`](https://github.com/j-yang/tate) repository.)
 
 ## Releasing
 

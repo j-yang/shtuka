@@ -12,9 +12,9 @@ use serde::{Deserialize, Serialize};
 /// Minimum cell-text similarity for a deleted row and an inserted row to be
 /// paired as a single "modified" row rather than reported as separate
 /// remove+add. Only consulted when the rows' labels don't already match (a
-/// label match pairs them regardless of similarity). Mirrors tate's
+/// label match pairs them regardless of similarity). Mirrors the
 /// [`DEFAULT_SIMILARITY`]; kept as its own named constant so the row-pairing
-/// heuristic can be tuned independently of tate's inline word threshold.
+/// heuristic can be tuned independently of the inline word threshold.
 const ROW_MATCH_SIMILARITY: f64 = 0.5;
 
 /// Visual style of one cell — semantic only, no layout. Consumers control

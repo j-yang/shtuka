@@ -2,13 +2,6 @@
 resolver = "2"
 members = ["crates/shtuka-core", "src-tauri"]
 
-# TEMPORARY (feat/tate-changeset branch only): use the local tate checkout, which
-# carries the JSON-roundtrip fix for Patch/Section (BTreeMap<Location,_> → seq of
-# pairs). MUST be replaced with a published tate release before this branch
-# merges — CI has no local ../tate path.
-[patch.crates-io]
-tate = { path = "../tate" }
-
 [profile.release]
 opt-level = 3
 lto = true
