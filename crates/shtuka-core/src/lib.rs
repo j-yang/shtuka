@@ -1,9 +1,9 @@
 //! shtuka-core: clinical trial document diff — CDISC adapter + app features.
 //!
-//! Built on [`tate`] (tree algebra). This crate owns:
+//! Self-contained: this crate owns both the structured [`treediff`] algebra
+//! (tree diff / lossless patch / change sets) and everything above it:
 //! - Format engines (PDF, Word, Excel, PowerPoint, plain text, folders) and
-//!   alignment algorithms (LCS, inline, lines, grid) — formerly the `mumford`
-//!   crate, now internalised.
+//!   alignment algorithms (LCS, inline, lines, grid).
 //! - CDISC define.xml tree diff with ODM-specific semantics (domain, variable,
 //!   codelist, value-level mapping)
 //! - RTF table diff with styled-cell alignment
@@ -11,12 +11,16 @@
 //! - Version history / changelog with snapshot management
 //! - A unified [`dispatch`] that routes by extension to the right engine
 
-// Alignment algorithms (formerly in tate 0.3, then mumford, now here).
+// Alignment algorithms.
 mod lcs;
 pub mod inline;
 pub mod lines;
 pub mod grid;
 pub mod unified;
+pub mod to_tree;
+// Structured tree diff / patch / change algebra (self-contained, no external
+// diff-engine dependency).
+pub mod treediff;
 
 // Format engines.
 pub mod text;

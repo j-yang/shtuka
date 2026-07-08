@@ -44,6 +44,11 @@ Thumbs.db
 *.xlsm
 *.pdf
 *.rtf
+*.docx
+*.doc
+*.pptx
+*.ppt
+*.xml
 
 # Exported diff reports (may contain real data)
 /*.html

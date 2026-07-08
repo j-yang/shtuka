@@ -110,7 +110,7 @@ export function TrackView({ root, onRootChange }: TrackViewProps) {
           <div className="text-sm">Pick a project folder to store version history</div>
           <button
             onClick={pickRoot}
-            className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700"
+            className="px-4 py-2 bg-terra text-white text-sm font-medium rounded-md hover:bg-terra-hover"
           >
             Choose project folder
           </button>
@@ -145,13 +145,13 @@ export function TrackView({ root, onRootChange }: TrackViewProps) {
         <span className="font-mono text-gray-700 truncate flex-1" title={root}>
           {root}
         </span>
-        <button onClick={pickRoot} className="text-indigo-600 hover:underline">
+        <button onClick={pickRoot} className="text-terra hover:underline">
           change
         </button>
         <button
           onClick={handleCreate}
           disabled={busy}
-          className="px-3 py-1.5 bg-indigo-600 text-white font-medium rounded-md hover:bg-indigo-700 disabled:opacity-50"
+          className="px-3 py-1.5 bg-terra text-white font-medium rounded-md hover:bg-terra-hover disabled:opacity-50"
         >
           + Track a file
         </button>
@@ -174,7 +174,7 @@ export function TrackView({ root, onRootChange }: TrackViewProps) {
               <button
                 key={t.id}
                 onClick={() => openTrack(t.id)}
-                className="w-full text-left border border-gray-200 rounded-lg px-4 py-3 hover:border-indigo-400 hover:bg-indigo-50/30 transition-colors"
+                className="w-full text-left border border-gray-200 rounded-lg px-4 py-3 hover:border-terra hover:bg-terra-soft transition-colors"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-sm text-gray-800">{t.name}</span>
@@ -262,7 +262,7 @@ function TrackDetail({ root, track, onBack, onUpdate }: TrackDetailProps) {
             onClick={() => snapshot(true)}
             disabled={busy}
             title={track.lastSourcePath ? `Re-read ${baseName(track.lastSourcePath)}` : 'Pick a file'}
-            className="px-3 py-1.5 bg-indigo-600 text-white font-medium rounded-md hover:bg-indigo-700 disabled:opacity-50"
+            className="px-3 py-1.5 bg-terra text-white font-medium rounded-md hover:bg-terra-hover disabled:opacity-50"
           >
             {busy ? 'Saving…' : '📸 Take snapshot'}
           </button>
@@ -299,11 +299,11 @@ function TrackDetail({ root, track, onBack, onUpdate }: TrackDetailProps) {
               const hasPrev = s.seq > 1;
               return (
                 <li key={s.seq} className="mb-5 ml-5">
-                  <span className="absolute -left-[9px] w-4 h-4 rounded-full bg-indigo-500 border-2 border-white" />
+                  <span className="absolute -left-[9px] w-4 h-4 rounded-full bg-terra border-2 border-white" />
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-sm text-gray-800">v{s.seq}</span>
                     {s.seq === latest.seq && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-terra-soft text-terra">
                         latest
                       </span>
                     )}
@@ -321,7 +321,7 @@ function TrackDetail({ root, track, onBack, onUpdate }: TrackDetailProps) {
                   {hasPrev && (
                     <button
                       onClick={() => diffPrev(s)}
-                      className="mt-1.5 text-xs text-indigo-600 hover:underline"
+                      className="mt-1.5 text-xs text-terra hover:underline"
                     >
                       diff v{s.seq - 1} → v{s.seq}
                     </button>

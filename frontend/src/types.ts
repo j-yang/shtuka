@@ -97,29 +97,35 @@ export interface ExcelResult {
   notes?: string[];
 }
 
-export interface DocxParagraph {
-  index: number;
+// A docx block is a paragraph, table, or image, rendered side-by-side.
+export interface DocxRun {
   text: string;
-  style?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
 }
 
-export interface DocxParaDiff {
-  index: number;
-  old: string;
-  new: string;
+export type DocxBlock =
+  | { kind: 'paragraph'; runs: DocxRun[]; text: string; align?: string; heading?: number }
+  | { kind: 'table'; rows: string[][] }
+  | { kind: 'image'; dataUrl: string; hash: string; w?: number; h?: number };
+
+export interface DocxRow {
+  status: 'equal' | 'added' | 'removed' | 'modified';
+  a?: DocxBlock;
+  b?: DocxBlock;
+  aSegs?: InlineSeg[];
+  bSegs?: InlineSeg[];
 }
 
 export interface DocxResult {
   fileType: 'docx';
   pathA: string;
   pathB: string;
-  paragraphs: DocxParagraph[];
-  addedParagraphs: DocxParagraph[];
-  deletedParagraphs: DocxParagraph[];
-  modifiedParagraphs: DocxParaDiff[];
-  addedTables: number;
-  deletedTables: number;
-  modifiedTables: number;
+  rows: DocxRow[];
+  added: number;
+  modified: number;
+  removed: number;
 }
 
 export interface DiffResult {

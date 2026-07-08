@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { DiffResult, TextResult, DocxResult, PptxResult, TrackContext } from '../types';
+import { DiffResult, TextResult, PptxResult, TrackContext } from '../types';
 import { DiffFiles } from '../../wailsjs/go/main/App';
 import { ExcelDiffPane } from './ExcelDiffPane';
 import { PdfPagesView } from './PdfPagesView';
 import { RtfDiffView } from './RtfDiffView';
+import { DocxDiffView } from './DocxDiffView';
 import { XmlDiffView } from './XmlDiffView';
 import { useZoom, ZoomControls, fontScale } from './Zoom';
 
@@ -92,25 +93,21 @@ export function DiffView({ pathA, pathB, label, onClose, fetcher, fetchKey, trac
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-white">
-      <div className="px-4 py-2 border-b border-gray-200 bg-gray-50 flex items-center gap-3 text-xs flex-shrink-0">
+      <div className="px-3 h-10 bg-white border-b border-clay-200 flex items-center gap-3 text-xs flex-shrink-0">
         <button
           onClick={onClose}
-          className="flex items-center gap-1 px-2 py-1 -ml-1 rounded text-gray-600 hover:bg-gray-200 transition-colors"
+          className="flex items-center gap-1 px-2 py-1 -ml-1 rounded text-clay-600 hover:bg-clay-100 hover:text-clay-800 transition-colors"
           title="Back to tree (Esc)"
         >
           <span className="text-sm leading-none">←</span> Back
         </button>
-        <span className="w-px h-3 bg-gray-300" />
-        <span className="font-mono text-gray-700 truncate">{label}</span>
         {(result || pdfPagesView) && (
-          <>
-            <span className="text-gray-400">•</span>
-            <span className="text-gray-500 uppercase tracking-wider">
-              {pdfPagesView ? 'pdf' : result?.fileType}
-            </span>
-          </>
+          <span className="eyebrow bg-terra-soft text-terra rounded px-1.5 py-0.5">
+            {pdfPagesView ? 'pdf' : result?.fileType}
+          </span>
         )}
-        <span className="ml-auto text-[10px] text-gray-400">Esc to close</span>
+        <span className="font-mono text-clay-600 truncate">{label}</span>
+        <span className="ml-auto eyebrow text-clay-300">Esc to close</span>
       </div>
 
       {result?.excel?.notes && result.excel.notes.length > 0 && (
@@ -132,7 +129,7 @@ export function DiffView({ pathA, pathB, label, onClose, fetcher, fetchKey, trac
                     Extracting PDF {progress.side} — page {progress.done} / {progress.total}
                     <div className="mt-1 w-48 h-1 bg-gray-200 rounded overflow-hidden">
                       <div
-                        className="h-full bg-indigo-500 transition-all"
+                        className="h-full bg-terra transition-all"
                         style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
                       />
                     </div>
@@ -152,7 +149,7 @@ export function DiffView({ pathA, pathB, label, onClose, fetcher, fetchKey, trac
                 {result.xml && <XmlDiffView result={result.xml} />}
                 {result.text && <TextDiffPane result={result.text} leftRef={leftRef} rightRef={rightRef} onScroll={handleScroll} />}
                 {result.excel && <ExcelDiffPane result={result.excel} trackContext={trackContext} />}
-                {result.docx && <DocxDiffPane result={result.docx} />}
+                {result.docx && <DocxDiffView result={result.docx} />}
                 {result.pptx && <PptxDiffPane result={result.pptx} />}
               </>
             )}
@@ -362,60 +359,6 @@ function TextDiffPane({
   );
 }
 
-function DocxDiffPane({ result }: { result: DocxResult }) {
-  const zoom = useZoom();
-  return (
-    <div className="flex-1 flex flex-col min-w-0">
-      <div className="px-3 py-1 border-b border-gray-100 bg-gray-50 flex items-center flex-shrink-0">
-        <span className="ml-auto"><ZoomControls {...zoom} /></span>
-      </div>
-      <div className="flex-1 overflow-auto p-4" style={{ fontSize: fontScale(zoom.zoom) }}>
-      <div className="mb-4 text-xs text-gray-500 flex gap-4">
-        <span>{result.addedParagraphs.length} added</span>
-        <span className="text-amber-700">{result.modifiedParagraphs.length} modified</span>
-        <span className="text-red-700">{result.deletedParagraphs.length} deleted</span>
-        {result.modifiedTables > 0 && <span>{result.modifiedTables} table(s) changed</span>}
-      </div>
-
-      {result.modifiedParagraphs.slice(0, 50).map(p => (
-        <div key={`m-${p.index}`} className="mb-3 border-l-2 border-amber-400 pl-3">
-          <div className="text-[10px] text-gray-400 mb-1">¶ {p.index + 1}</div>
-          <div className="font-mono text-[0.92em] bg-red-50 px-2 py-1 line-through text-red-900">
-            {p.old}
-          </div>
-          <div className="font-mono text-[0.92em] bg-green-50 px-2 py-1 text-green-900 mt-0.5">
-            {p.new}
-          </div>
-        </div>
-      ))}
-
-      {result.addedParagraphs.slice(0, 30).map(p => (
-        <div key={`a-${p.index}`} className="mb-2 border-l-2 border-green-400 pl-3">
-          <div className="text-[10px] text-gray-400 mb-1">¶ {p.index + 1} (new)</div>
-          <div className="font-mono text-[0.92em] bg-green-50 px-2 py-1 text-green-900">
-            {p.text}
-          </div>
-        </div>
-      ))}
-
-      {result.deletedParagraphs.slice(0, 30).map(p => (
-        <div key={`d-${p.index}`} className="mb-2 border-l-2 border-red-400 pl-3">
-          <div className="text-[10px] text-gray-400 mb-1">¶ {p.index + 1} (removed)</div>
-          <div className="font-mono text-[0.92em] bg-red-50 px-2 py-1 line-through text-red-900">
-            {p.text}
-          </div>
-        </div>
-      ))}
-
-      {result.modifiedParagraphs.length === 0 &&
-        result.addedParagraphs.length === 0 &&
-        result.deletedParagraphs.length === 0 && (
-          <div className="text-gray-400 italic text-sm">No paragraph changes detected</div>
-        )}
-      </div>
-    </div>
-  );
-}
 
 function PptxDiffPane({ result }: { result: PptxResult }) {
   const changed = result.added + result.modified + result.removed;

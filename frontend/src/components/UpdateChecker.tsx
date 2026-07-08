@@ -114,9 +114,9 @@ export function UpdateChecker() {
 
   return (
     <>
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         {version && (
-          <span className="text-[11px] text-gray-400 tabular-nums select-none" title="Installed version">
+          <span className="text-[11px] text-clay-400 tabular-nums select-none" title="Installed version">
             v{version}
           </span>
         )}
@@ -124,15 +124,15 @@ export function UpdateChecker() {
           onClick={onClick}
           disabled={busy}
           title={s.kind === 'error' ? s.msg : 'Check GitHub for a newer release'}
-          className={`text-[11px] px-2 py-1 rounded transition-colors ${
+          className={`text-[11px] px-2 py-1 transition-colors ${
             s.kind === 'error'
-              ? 'text-red-600 hover:bg-red-50'
+              ? 'text-red-500 hover:text-red-600'
               : s.kind === 'available'
-              ? 'text-indigo-600 hover:bg-indigo-50 font-medium'
+              ? 'text-white font-semibold bg-terra hover:bg-terra-hover'
               : s.kind === 'uptodate'
-              ? 'text-green-700'
-              : 'text-gray-500 hover:bg-gray-100'
-          } disabled:opacity-60`}
+              ? 'text-green-600'
+              : 'text-clay-500 hover:text-clay-800'
+          } disabled:opacity-50`}
         >
           {label()}
         </button>
@@ -163,16 +163,16 @@ function UpdatePrompt({
   onLater: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={onLater}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-clay-800/20" onClick={onLater}>
       <div
-        className="bg-white rounded-lg shadow-xl border border-gray-200 w-[340px] p-5"
+        className="bg-white border border-clay-200 rounded-lg shadow-lg w-[340px] p-5"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 mb-2">
-          <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 text-lg">
+        <div className="flex items-center gap-2.5 mb-3">
+          <div className="w-7 h-7 rounded-md bg-terra flex items-center justify-center text-white text-base font-bold">
             ↑
           </div>
-          <h2 className="text-sm font-semibold text-gray-800">A new version is available</h2>
+          <h2 className="text-sm font-semibold text-clay-800">A new version is available</h2>
         </div>
         <p className="text-xs text-gray-600 leading-relaxed mb-4">
           shtuka <span className="font-mono">v{next}</span> is ready to install
@@ -187,13 +187,13 @@ function UpdatePrompt({
         <div className="flex justify-end gap-2">
           <button
             onClick={onLater}
-            className="px-3 py-1.5 text-xs font-medium text-gray-600 rounded-md hover:bg-gray-100"
+            className="px-3 py-1.5 rounded-md text-xs font-medium text-clay-600 border border-clay-300 hover:bg-clay-100"
           >
             Later
           </button>
           <button
             onClick={onUpdate}
-            className="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700"
+            className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-terra hover:bg-terra-hover"
           >
             Update now
           </button>

@@ -19,42 +19,17 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::to_tree::{docx_to_trees, grid_to_trees, lines_to_trees, pptx_to_trees, rtf_to_trees};
 use crate::{dispatch, DiffResult};
 
+// The changelog's structured payload is now treediff's ChangeSet — a real, lossless
+// patch (round-trippable, invertible, composable) plus version metadata and
+// stats — instead of the old shell that discarded the diff data. The type is
+// serde-serialisable, so it drops straight into manifest.json.
+pub use crate::treediff::change::ChangeSet;
+use crate::treediff::patch::diff as patch_diff;
+
 const HISTORY_DIR: &str = ".shtuka-history";
-
-/// Structured change set vs the previous snapshot. Stores the diff kind
-/// ("grid" or "line") and version metadata; the summary string carries the
-/// human-readable details.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChangeSet {
-    pub kind: String,
-    #[serde(rename = "fromVersion")]
-    pub from_version: String,
-    #[serde(rename = "toVersion")]
-    pub to_version: String,
-    pub timestamp: u64,
-}
-
-impl ChangeSet {
-    pub fn new_grid(_grid: &crate::grid::GridDiff, from: &str, to: &str) -> Self {
-        Self {
-            kind: "grid".into(),
-            from_version: from.into(),
-            to_version: to.into(),
-            timestamp: now_secs() as u64,
-        }
-    }
-
-    pub fn new_lines(_ops: &[crate::inline::Op], from: &str, to: &str) -> Self {
-        Self {
-            kind: "line".into(),
-            from_version: from.into(),
-            to_version: to.into(),
-            timestamp: now_secs() as u64,
-        }
-    }
-}
 
 /// Minimum fraction of non-empty cells for a row to be treated as the table
 /// header when locating a variable in a spec (`HEADER_FILL_NUM / HEADER_FILL_DEN`
@@ -546,20 +521,44 @@ fn summarize_and_changeset(path_a: &str, path_b: &str, from_hash: &str, to_hash:
     }
 }
 
-/// Convert a dispatch DiffResult into a ChangeSet, extracting the primary
-/// diff payload (grid or lines) depending on the file format.  Formats without a
-/// direct payload mapping (DOCX, PPTX, XML, RTF) return `None`.
+/// Convert a dispatch DiffResult into a treediff [`ChangeSet`]: reconstruct the two
+/// sides as trees (via [`crate::to_tree`], or [`crate::xml::xml_trees`] for XML),
+/// run treediff's lossless patch diff, and tag it with the version hashes. Excel
+/// keeps every sheet as a child so the whole workbook round-trips. Covers every
+/// format shtuka diffs — Excel, text/PDF, Word, PowerPoint, RTF, and XML.
 fn diff_result_to_changeset(res: &DiffResult, from_hash: &str, to_hash: &str) -> Option<ChangeSet> {
     if let Some(excel) = &res.excel {
-        let sheet = excel
-            .sheets
-            .iter()
-            .find(|s| s.status != "equal")
-            .or_else(|| excel.sheets.first())?;
-        return Some(ChangeSet::new_grid(&sheet.grid, from_hash, to_hash));
+        // One workbook tree per side; each sheet is a child subtree.
+        let mut a = crate::treediff::tree::TreeNode::new("workbook");
+        let mut b = crate::treediff::tree::TreeNode::new("workbook");
+        for sheet in &excel.sheets {
+            let pair = grid_to_trees(&sheet.name, &sheet.grid);
+            a = a.with_child(pair.a);
+            b = b.with_child(pair.b);
+        }
+        return Some(ChangeSet::new_patch(patch_diff(&a, &b), from_hash, to_hash));
     }
     if let Some(text) = &res.text {
-        return Some(ChangeSet::new_lines(&text.ops, from_hash, to_hash));
+        let pair = lines_to_trees(&text.ops);
+        return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+    }
+    if let Some(docx) = &res.docx {
+        let pair = docx_to_trees(docx);
+        return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+    }
+    if let Some(pptx) = &res.pptx {
+        let pair = pptx_to_trees(pptx);
+        return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+    }
+    if let Some(rtf) = &res.rtf {
+        let pair = rtf_to_trees(rtf);
+        return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+    }
+    if let Some(xml) = &res.xml {
+        // XML already has a TreeNode conversion; diff the two sides directly.
+        if let Some((a, b)) = crate::xml::xml_trees(&xml.xml_a, &xml.xml_b) {
+            return Some(ChangeSet::new_patch(patch_diff(&a, &b), from_hash, to_hash));
+        }
     }
     None
 }
@@ -580,10 +579,8 @@ fn summarize(res: &DiffResult) -> String {
     }
     if let Some(d) = &res.docx {
         return format!(
-            "{} ¶ added, {} modified, {} deleted",
-            d.added_p.len(),
-            d.modified_p.len(),
-            d.deleted_p.len()
+            "{} added, {} modified, {} removed",
+            d.added, d.modified, d.removed
         );
     }
     if let Some(t) = &res.text {
@@ -635,11 +632,11 @@ mod tests {
         assert_eq!(r.track.snapshots.len(), 2);
         assert_eq!(r.track.snapshots[1].note, "added a row");
         assert!(r.track.snapshots[1].summary.contains('+'));
-        assert!(r.track.snapshots[1].changeset.is_some());
-        assert_eq!(
-            r.track.snapshots[1].changeset.as_ref().unwrap().kind,
-            "line"
-        );
+        // The changeset is now a real, lossless treediff patch — verify it both
+        // exists and actually captured the added row (stats non-empty).
+        let cs = r.track.snapshots[1].changeset.as_ref().unwrap();
+        assert_eq!(cs.kind, crate::treediff::change::ChangeKind::Patch);
+        assert!(!cs.is_clean(), "patch should record the added row");
 
         // Listing + reload.
         let list = list_tracks(&root).unwrap();

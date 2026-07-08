@@ -4,7 +4,7 @@
 //! feed it bounded inputs (word tokens of one line, row signatures, header
 //! cells), so the full DP table is fine — no patience anchoring, Hirschberg,
 //! or bailout is needed here. The heavy line-diff engine is the caller's
-//! responsibility (upstream of tate); this module is a private word/row level
+//! responsibility; this module is a private word/row level
 //! utility only.
 
 use crate::inline::Op;

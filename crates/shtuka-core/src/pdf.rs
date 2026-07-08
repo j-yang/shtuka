@@ -586,73 +586,263 @@ pub fn page_changes(
 /// classify runs the paired line diff into two-sided changes, and also returns a
 /// page-alignment list built from equal-line anchors (for linked scrolling).
 fn classify(lines_a: &[GeomLine], lines_b: &[GeomLine]) -> (Vec<BiChange>, Vec<PageAlign>) {
-    let text_a: Vec<String> = lines_a.iter().map(|l| l.text.clone()).collect();
-    let text_b: Vec<String> = lines_b.iter().map(|l| l.text.clone()).collect();
-    let ops = crate::inline::pair_replacements(diff(&text_a, &text_b), crate::inline::DEFAULT_SIMILARITY);
+    // A single global line diff over the whole document is wrong for paginated
+    // reports: short cell values ("0", "n (%)", "Placebo") repeat thousands of
+    // times, so the LCS scatters genuinely-equal lines into delete+insert and a
+    // page-length shift cascades into huge mismatched runs. Instead we align
+    // PAGES first (pages are distinctive and few), then line-diff WITHIN each
+    // aligned page pair so repeated lines only compete against their own page.
+    let a_by_page = group_by_page(lines_a);
+    let b_by_page = group_by_page(lines_b);
+    let page_pairs = align_pages(lines_a, &a_by_page, lines_b, &b_by_page);
 
     let mut changes: Vec<BiChange> = Vec::new();
     let mut align: Vec<PageAlign> = Vec::new();
-    let mut last_align: Option<(usize, usize)> = None;
 
-    for op in &ops {
-        match op.typ {
-            OpType::Equal => {
-                // Record a page-alignment anchor when the page pair advances.
-                if let (Some(al), Some(bl)) = (lines_a.get(op.a), lines_b.get(op.b)) {
-                    let pair = (al.page, bl.page);
-                    if last_align != Some(pair) {
-                        align.push(PageAlign { a_page: al.page, b_page: bl.page });
-                        last_align = Some(pair);
-                    }
+    for (pa, pb) in &page_pairs {
+        match (pa, pb) {
+            (Some(pa), Some(pb)) => {
+                align.push(PageAlign { a_page: *pa, b_page: *pb });
+                diff_page_pair(lines_a, &a_by_page[*pa], lines_b, &b_by_page[*pb], &mut changes);
+            }
+            // A page with no counterpart: every line added / removed.
+            (Some(pa), None) => {
+                for &i in &a_by_page[*pa] {
+                    changes.push(removed_change(lines_a, i));
                 }
             }
-            OpType::Insert => {
-                if let Some(bl) = lines_b.get(op.b) {
-                    changes.push(BiChange {
-                        kind: ChangeKind::Added,
-                        a_index: None,
-                        a_page: None,
-                        a_segs: Vec::new(),
-                        a_text: String::new(),
-                        b_index: Some(op.b),
-                        b_page: Some(bl.page),
-                        b_segs: Vec::new(),
-                        b_text: truncate(&bl.text, HOVER_TEXT_MAX),
-                    });
+            (None, Some(pb)) => {
+                for &j in &b_by_page[*pb] {
+                    changes.push(added_change(lines_b, j));
                 }
             }
-            OpType::Replace => {
-                let (al, bl) = (lines_a.get(op.a), lines_b.get(op.b));
-                changes.push(BiChange {
-                    kind: ChangeKind::Modified,
-                    a_index: Some(op.a),
-                    a_page: al.map(|l| l.page),
-                    a_segs: op.old_segs.clone(),
-                    a_text: al.map(|l| truncate(&l.text, HOVER_TEXT_MAX)).unwrap_or_default(),
-                    b_index: Some(op.b),
-                    b_page: bl.map(|l| l.page),
-                    b_segs: op.new_segs.clone(),
-                    b_text: bl.map(|l| truncate(&l.text, HOVER_TEXT_MAX)).unwrap_or_default(),
-                });
-            }
-            OpType::Delete => {
-                if let Some(al) = lines_a.get(op.a) {
-                    changes.push(BiChange {
-                        kind: ChangeKind::Removed,
-                        a_index: Some(op.a),
-                        a_page: Some(al.page),
-                        a_segs: Vec::new(),
-                        a_text: truncate(&al.text, HOVER_TEXT_MAX),
-                        b_index: None,
-                        b_page: None,
-                        b_segs: Vec::new(),
-                        b_text: String::new(),
-                    });
-                }
-            }
+            (None, None) => {}
         }
     }
     (changes, align)
+}
+
+/// Global line indices grouped by page (index into the returned Vec is the page).
+fn group_by_page(lines: &[GeomLine]) -> Vec<Vec<usize>> {
+    let pages = lines.iter().map(|l| l.page + 1).max().unwrap_or(0);
+    let mut out = vec![Vec::new(); pages];
+    for (i, l) in lines.iter().enumerate() {
+        out[l.page].push(i);
+    }
+    out
+}
+
+/// Fraction of the smaller page's line set that must be shared for two pages to
+/// count as "the same page" during alignment.
+const PAGE_MATCH_SIM: f64 = 0.5;
+/// Band half-width for the page alignment DP: a page can shift by at most this
+/// many positions relative to the proportional diagonal. Bounds the DP to O(n·W)
+/// so thousand-page reports align in well under a second.
+const PAGE_BAND: usize = 200;
+
+/// Align pages by content similarity so an inserted/removed/reordered page just
+/// shifts the rest instead of misaligning everything after it. Uses a BANDED
+/// Needleman–Wunsch over pages: each page is a set of number-masked line hashes,
+/// two pages "match" when they share ≥ PAGE_MATCH_SIM of the smaller set, and
+/// the DP is confined to a diagonal band (pages don't drift far). Returns a full
+/// alignment — every page on both sides appears once, matched or unmatched.
+fn align_pages(
+    lines_a: &[GeomLine],
+    a_pages: &[Vec<usize>],
+    lines_b: &[GeomLine],
+    b_pages: &[Vec<usize>],
+) -> Vec<(Option<usize>, Option<usize>)> {
+    use std::collections::HashSet;
+    let sets = |lines: &[GeomLine], pages: &[Vec<usize>]| -> Vec<HashSet<u64>> {
+        pages
+            .iter()
+            .map(|idxs| idxs.iter().map(|&i| line_hash(&lines[i].text)).collect())
+            .collect()
+    };
+    let sa = sets(lines_a, a_pages);
+    let sb = sets(lines_b, b_pages);
+    let (na, nb) = (sa.len(), sb.len());
+    if na == 0 || nb == 0 {
+        let mut out = Vec::new();
+        for i in 0..na {
+            out.push((Some(i), None));
+        }
+        for j in 0..nb {
+            out.push((None, Some(j)));
+        }
+        return out;
+    }
+
+    let similar = |i: usize, j: usize| -> bool {
+        let (x, y) = (&sa[i], &sb[j]);
+        if x.is_empty() && y.is_empty() {
+            return true;
+        }
+        let inter = x.intersection(y).count();
+        let denom = x.len().min(y.len()).max(1);
+        (inter as f64) / (denom as f64) >= PAGE_MATCH_SIM
+    };
+
+    // Banded DP maximizing matched pages. Store backtrack directions per cell in
+    // the band. ratio maps row i to its band centre column.
+    let ratio = nb as f64 / na as f64;
+    // Direction: 0 = match diag, 1 = gap in B (delete A / advance i), 2 = gap in A.
+    let mut back: Vec<Vec<u8>> = Vec::with_capacity(na + 1);
+    back.push(vec![0u8; nb + 1]);
+    let mut prev = vec![0u32; nb + 1];
+    for i in 1..=na {
+        let mut cur = vec![0u32; nb + 1];
+        let mut brow = vec![0u8; nb + 1];
+        let centre = (i as f64 * ratio) as isize;
+        let lo = (centre - PAGE_BAND as isize).max(1) as usize;
+        let hi = ((centre + PAGE_BAND as isize) as usize).min(nb);
+        for j in lo..=hi {
+            let m = prev[j - 1] + if similar(i - 1, j - 1) { 1 } else { 0 };
+            let (mut v, mut d) = (m, 0u8);
+            if prev[j] > v {
+                v = prev[j];
+                d = 1;
+            }
+            if cur[j - 1] > v {
+                v = cur[j - 1];
+                d = 2;
+            }
+            cur[j] = v;
+            brow[j] = d;
+        }
+        prev = cur;
+        back.push(brow);
+    }
+
+    // Backtrack, forcing gaps when we fall outside the band.
+    let mut out: Vec<(Option<usize>, Option<usize>)> = Vec::new();
+    let (mut i, mut j) = (na, nb);
+    while i > 0 && j > 0 {
+        let centre = (i as f64 * ratio) as isize;
+        let lo = (centre - PAGE_BAND as isize).max(1) as usize;
+        let hi = ((centre + PAGE_BAND as isize) as usize).min(nb);
+        if j < lo || j > hi {
+            if i >= j {
+                out.push((Some(i - 1), None));
+                i -= 1;
+            } else {
+                out.push((None, Some(j - 1)));
+                j -= 1;
+            }
+            continue;
+        }
+        match back[i][j] {
+            0 => {
+                out.push((Some(i - 1), Some(j - 1)));
+                i -= 1;
+                j -= 1;
+            }
+            1 => {
+                out.push((Some(i - 1), None));
+                i -= 1;
+            }
+            _ => {
+                out.push((None, Some(j - 1)));
+                j -= 1;
+            }
+        }
+    }
+    while i > 0 {
+        out.push((Some(i - 1), None));
+        i -= 1;
+    }
+    while j > 0 {
+        out.push((None, Some(j - 1)));
+        j -= 1;
+    }
+    out.reverse();
+    out
+}
+
+/// Hash of one number-masked line (numbers masked so page numbers / counts don't
+/// prevent two otherwise-identical pages from matching during alignment).
+fn line_hash(text: &str) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    mask_numbers(text).hash(&mut h);
+    h.finish()
+}
+
+fn removed_change(lines_a: &[GeomLine], i: usize) -> BiChange {
+    let al = &lines_a[i];
+    BiChange {
+        kind: ChangeKind::Removed,
+        a_index: Some(i),
+        a_page: Some(al.page),
+        a_segs: Vec::new(),
+        a_text: truncate(&al.text, HOVER_TEXT_MAX),
+        b_index: None,
+        b_page: None,
+        b_segs: Vec::new(),
+        b_text: String::new(),
+    }
+}
+
+fn added_change(lines_b: &[GeomLine], j: usize) -> BiChange {
+    let bl = &lines_b[j];
+    BiChange {
+        kind: ChangeKind::Added,
+        a_index: None,
+        a_page: None,
+        a_segs: Vec::new(),
+        a_text: String::new(),
+        b_index: Some(j),
+        b_page: Some(bl.page),
+        b_segs: Vec::new(),
+        b_text: truncate(&bl.text, HOVER_TEXT_MAX),
+    }
+}
+
+/// Line-diff one aligned page pair. `a_idx`/`b_idx` are the global line indices
+/// making up each page; the diff runs on their text and maps ops back to those
+/// global indices so highlights point at the right lines.
+fn diff_page_pair(
+    lines_a: &[GeomLine],
+    a_idx: &[usize],
+    lines_b: &[GeomLine],
+    b_idx: &[usize],
+    out: &mut Vec<BiChange>,
+) {
+    let text_a: Vec<&str> = a_idx.iter().map(|&i| lines_a[i].text.as_str()).collect();
+    let text_b: Vec<&str> = b_idx.iter().map(|&j| lines_b[j].text.as_str()).collect();
+    let ops = crate::inline::pair_replacements(diff(&text_a, &text_b), crate::inline::DEFAULT_SIMILARITY);
+
+    for op in &ops {
+        match op.typ {
+            OpType::Equal => {}
+            OpType::Insert => {
+                if let Some(&j) = b_idx.get(op.b) {
+                    out.push(added_change(lines_b, j));
+                }
+            }
+            OpType::Delete => {
+                if let Some(&i) = a_idx.get(op.a) {
+                    out.push(removed_change(lines_a, i));
+                }
+            }
+            OpType::Replace => {
+                let gi = a_idx.get(op.a).copied();
+                let gj = b_idx.get(op.b).copied();
+                out.push(BiChange {
+                    kind: ChangeKind::Modified,
+                    a_index: gi,
+                    a_page: gi.map(|i| lines_a[i].page),
+                    a_segs: op.old_segs.clone(),
+                    a_text: gi.map(|i| truncate(&lines_a[i].text, HOVER_TEXT_MAX)).unwrap_or_default(),
+                    b_index: gj,
+                    b_page: gj.map(|j| lines_b[j].page),
+                    b_segs: op.new_segs.clone(),
+                    b_text: gj.map(|j| truncate(&lines_b[j].text, HOVER_TEXT_MAX)).unwrap_or_default(),
+                });
+            }
+        }
+    }
 }
 
 /// word_rects maps the changed inline segments of a Modified line back to glyph
@@ -977,4 +1167,53 @@ fn mask_numbers(s: &str) -> String {
 
 fn strip_mask(s: &str) -> String {
     s.replace(MASK, "")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gl(page: usize, text: &str) -> GeomLine {
+        GeomLine { text: text.to_string(), page, boxes: Vec::new() }
+    }
+
+    // A TOC-style page where only trailing page numbers change must be classified
+    // as Modified (word-level), NOT as a pile of insert+delete. This is the exact
+    // symptom the page-aware diff fixes.
+    #[test]
+    fn page_number_only_changes_are_modified_not_ins_del() {
+        let a = vec![
+            gl(0, "Table 14.1.5 Demographic .... 18"),
+            gl(0, "Table 14.1.6 Baseline .... 20"),
+            gl(0, "Table 14.1.7 Disease .... 21"),
+        ];
+        let b = vec![
+            gl(0, "Table 14.1.5 Demographic .... 17"),
+            gl(0, "Table 14.1.6 Baseline .... 19"),
+            gl(0, "Table 14.1.7 Disease .... 20"),
+        ];
+        let (changes, _align) = classify(&a, &b);
+        assert!(changes.iter().all(|c| c.kind == ChangeKind::Modified),
+            "expected all Modified, got {:?}", changes.iter().map(|c| c.kind).collect::<Vec<_>>());
+        assert_eq!(changes.len(), 3);
+    }
+
+    // A page inserted on side B shifts the rest instead of misaligning: the
+    // shared pages still match, and the extra page is all-Added.
+    #[test]
+    fn inserted_page_shifts_alignment() {
+        // Distinctive page contents so alignment is unambiguous.
+        let a = vec![gl(0, "alpha unique page one"), gl(1, "gamma unique page three")];
+        let b = vec![
+            gl(0, "alpha unique page one"),
+            gl(1, "beta brand new page two"),
+            gl(2, "gamma unique page three"),
+        ];
+        let (changes, align) = classify(&a, &b);
+        // The two shared pages align; the new B page is added, not a global reshuffle.
+        assert!(align.iter().any(|p| p.a_page == 0 && p.b_page == 0));
+        assert!(align.iter().any(|p| p.a_page == 1 && p.b_page == 2));
+        assert!(changes.iter().any(|c| c.kind == ChangeKind::Added && c.b_page == Some(1)));
+        assert!(changes.iter().all(|c| c.kind != ChangeKind::Removed));
+    }
 }

@@ -495,7 +495,7 @@ export function XmlDiffView({ result }: XmlDiffViewProps) {
         {(counts.added + counts.modified + counts.removed) > 0 && (
           <span className="flex items-center gap-1">
             <button onClick={() => jump(-1)} className="px-1.5 py-0.5 rounded border border-gray-300 hover:bg-gray-100" title="Previous change">↑</button>
-            <button onClick={() => jump(1)} className="px-1.5 py-0.5 rounded bg-indigo-600 text-white hover:bg-indigo-700" title="Next change">Next change ↓</button>
+            <button onClick={() => jump(1)} className="px-1.5 py-0.5 rounded bg-terra text-white hover:bg-terra-hover" title="Next change">Next change ↓</button>
           </span>
         )}
         {result.notes && result.notes.length > 0 && (
@@ -504,7 +504,7 @@ export function XmlDiffView({ result }: XmlDiffViewProps) {
         <span className="ml-auto text-[10px] text-gray-400">left: old · right: new</span>
         <button
           onClick={exportReport}
-          className="px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700"
+          className="px-2 py-1 rounded bg-terra text-white hover:bg-terra-hover"
         >
           Export HTML
         </button>
