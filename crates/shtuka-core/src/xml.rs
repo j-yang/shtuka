@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use crate::treediff::tree::{tree_diff as tate_tree_diff, AttrChange, ChangeKind, TreeNode};
+use tate::tree::{tree_diff as tate_tree_diff, AttrChange, ChangeKind, TreeNode};
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct XmlResult {
@@ -145,7 +145,7 @@ pub fn xml_diff(path_a: &str, path_b: &str) -> Result<XmlResult, String> {
     Ok(res)
 }
 
-// --- tree diff via treediff -----------------------------------------------------
+// --- tree diff via tate -----------------------------------------------------
 
 /// Parse both XML documents into the [`TreeNode`] representation (the same
 /// conversion the tree diff uses), for callers that want to run the patch
@@ -165,7 +165,7 @@ pub fn xml_trees(xml_a: &str, xml_b: &str) -> Option<(TreeNode, TreeNode)> {
 }
 
 /// tree_diff parses both documents, converts them to the format-agnostic
-/// [`TreeNode`] representation, runs [`crate::treediff::tree::tree_diff`], then enriches
+/// [`TreeNode`] representation, runs [`tate::tree::tree_diff`], then enriches
 /// each structural change with CDISC-specific fields (column mapping, codelist
 /// term diffs, OID parsing).
 fn tree_diff(xml_a: &str, xml_b: &str) -> Result<Vec<XmlChange>, String> {
@@ -173,7 +173,7 @@ fn tree_diff(xml_a: &str, xml_b: &str) -> Result<Vec<XmlChange>, String> {
     let db = roxmltree::Document::parse(xml_b).map_err(|e| format!("parse B: {e}"))?;
 
     // OID → original roxmltree node, so CDISC enrichment (which needs to inspect
-    // child element signatures) can look nodes up by identity after treediff returns.
+    // child element signatures) can look nodes up by identity after tate returns.
     let mut a_map: HashMap<String, roxmltree::Node> = HashMap::new();
     let mut b_map: HashMap<String, roxmltree::Node> = HashMap::new();
     let ta = convert_node(da.root_element(), &mut a_map);
@@ -199,7 +199,7 @@ fn tree_diff(xml_a: &str, xml_b: &str) -> Result<Vec<XmlChange>, String> {
             .filter(|k| !k.is_empty() && k != "(text changed)")
             .collect();
 
-        // treediff reports Added/Modified from the B side, Removed from the A side —
+        // tate reports Added/Modified from the B side, Removed from the A side —
         // mirror that to fetch the Name attribute used for ItemDef var_name.
         let primary = match tc.kind {
             ChangeKind::Removed => a_map.get(&oid).copied(),
@@ -278,10 +278,10 @@ fn tree_diff(xml_a: &str, xml_b: &str) -> Result<Vec<XmlChange>, String> {
 /// Convert a roxmltree element into a format-agnostic [`TreeNode`].
 ///
 /// Identity is set from `OID` (or `Name` when absent) — exactly the attributes
-/// that give a node a rendered anchor, so treediff's "identity = locatable" rule
+/// that give a node a rendered anchor, so tate's "identity = locatable" rule
 /// matches CDISC's notion of a listable node. Other key-like attributes
 /// (CodedValue, ItemOID, …) are intentionally left unset: those elements stay
-/// positional in treediff and bubble up to their nearest OID/Name ancestor, which is
+/// positional in tate and bubble up to their nearest OID/Name ancestor, which is
 /// what gets enriched (e.g. a CodeList surfaces when its terms change). Every
 /// locatable node is also recorded in `map` for later CDISC enrichment.
 fn convert_node<'a, 'input: 'a>(
@@ -329,7 +329,7 @@ fn convert_node<'a, 'input: 'a>(
     }
 }
 
-/// Format a treediff [`AttrChange`] as "name: old → new" (with `(added)`/`(removed)`
+/// Format a tate [`AttrChange`] as "name: old → new" (with `(added)`/`(removed)`
 /// markers for attributes present on only one side), matching the prior
 /// roxmltree-based attr_diffs output.
 fn format_attr_change(c: &AttrChange) -> String {
@@ -669,8 +669,8 @@ mod tests {
         let a = r#"<ODM><ItemDef OID="IT.DM.SEX" Name="SEX" Length="1"/></ODM>"#;
         let b = r#"<ODM><ItemDef OID="IT.DM.SEX" Name="SEX" Length="2"/></ODM>"#;
         let (ta, tb) = xml_trees(a, b).unwrap();
-        let p = crate::treediff::patch::diff(&ta, &tb);
+        let p = tate::patch::diff(&ta, &tb);
         assert!(!p.is_empty());
-        assert_eq!(crate::treediff::patch::apply(&p, &ta).unwrap(), tb);
+        assert_eq!(tate::patch::apply(&p, &ta).unwrap(), tb);
     }
 }

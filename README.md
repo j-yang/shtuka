@@ -23,19 +23,22 @@ shtuka is a [Tauri v2](https://tauri.app) desktop app: a Rust backend driving a
 React + TypeScript + Tailwind frontend in the system webview (WebView2 on
 Windows).
 
-Everything lives in **`shtuka-core`**, a self-contained, GUI-free Rust crate
-that is fully unit-tested. It owns both the structured diff algebra (tree diff,
-lossless patch, change sets) and the format-aware engines built on top of it —
-so there are no external diff-engine dependencies.
+The diff algebra comes from **[`tate`]** (crates.io) — an external,
+fully-tested crate providing the identity-keyed tree model, tree diff, and
+lossless patch algebra. **`shtuka-core`** (this repo, no GUI dependencies)
+builds the format-aware layer on top of it:
+
+| Crate | Role | Repository |
+|---|---|---|
+| [**`tate`**](https://crates.io/crates/tate) | Structured diff & patch algebra — the identity-keyed tree model underneath shtuka's diffs and version history. | <https://github.com/j-yang/tate> |
 
 ```
 shtuka/
 ├── Cargo.toml                   # Rust workspace
 ├── crates/
-│   └── shtuka-core/             # diff algebra + format engines (no GUI deps, tested)
+│   └── shtuka-core/             # format engines + CDISC adapter (no GUI deps, tested)
 │       └── src/
 │           ├── lib.rs           # DiffResult + dispatch() — route by file type
-│           ├── treediff/        # tree diff / lossless patch / change-set algebra
 │           ├── pdf.rs / docx.rs / excel.rs / pptx.rs / text.rs  # format engines
 │           ├── lcs.rs / inline.rs / lines.rs / grid.rs          # alignment
 │           ├── xml.rs           # CDISC define.xml tree diff (ODM semantics)

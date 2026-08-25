@@ -22,12 +22,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::to_tree::{docx_to_trees, grid_to_trees, lines_to_trees, pptx_to_trees, rtf_to_trees};
 use crate::{dispatch, DiffResult};
 
-// The changelog's structured payload is now treediff's ChangeSet — a real, lossless
+// The changelog's structured payload is now tate's ChangeSet — a real, lossless
 // patch (round-trippable, invertible, composable) plus version metadata and
 // stats — instead of the old shell that discarded the diff data. The type is
 // serde-serialisable, so it drops straight into manifest.json.
-pub use crate::treediff::change::ChangeSet;
-use crate::treediff::patch::diff as patch_diff;
+pub use tate::change::ChangeSet;
+use tate::patch::diff as patch_diff;
 
 const HISTORY_DIR: &str = ".shtuka-history";
 
@@ -521,16 +521,16 @@ fn summarize_and_changeset(path_a: &str, path_b: &str, from_hash: &str, to_hash:
     }
 }
 
-/// Convert a dispatch DiffResult into a treediff [`ChangeSet`]: reconstruct the two
+/// Convert a dispatch DiffResult into a tate [`ChangeSet`]: reconstruct the two
 /// sides as trees (via [`crate::to_tree`], or [`crate::xml::xml_trees`] for XML),
-/// run treediff's lossless patch diff, and tag it with the version hashes. Excel
+/// run tate's lossless patch diff, and tag it with the version hashes. Excel
 /// keeps every sheet as a child so the whole workbook round-trips. Covers every
 /// format shtuka diffs — Excel, text/PDF, Word, PowerPoint, RTF, and XML.
 fn diff_result_to_changeset(res: &DiffResult, from_hash: &str, to_hash: &str) -> Option<ChangeSet> {
     if let Some(excel) = &res.excel {
         // One workbook tree per side; each sheet is a child subtree.
-        let mut a = crate::treediff::tree::TreeNode::new("workbook");
-        let mut b = crate::treediff::tree::TreeNode::new("workbook");
+        let mut a = tate::tree::TreeNode::new("workbook");
+        let mut b = tate::tree::TreeNode::new("workbook");
         for sheet in &excel.sheets {
             let pair = grid_to_trees(&sheet.name, &sheet.grid);
             a = a.with_child(pair.a);
@@ -632,10 +632,10 @@ mod tests {
         assert_eq!(r.track.snapshots.len(), 2);
         assert_eq!(r.track.snapshots[1].note, "added a row");
         assert!(r.track.snapshots[1].summary.contains('+'));
-        // The changeset is now a real, lossless treediff patch — verify it both
+        // The changeset is now a real, lossless tate patch — verify it both
         // exists and actually captured the added row (stats non-empty).
         let cs = r.track.snapshots[1].changeset.as_ref().unwrap();
-        assert_eq!(cs.kind, crate::treediff::change::ChangeKind::Patch);
+        assert_eq!(cs.kind, tate::change::ChangeKind::Patch);
         assert!(!cs.is_clean(), "patch should record the added row");
 
         // Listing + reload.

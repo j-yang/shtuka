@@ -3659,6 +3659,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tate",
  "walkdir",
  "zip 2.4.2",
 ]
@@ -3945,6 +3946,15 @@ name = "target-lexicon"
 version = "0.12.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
+
+[[package]]
+name = "tate"
+version = "3.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba638f7e32213112587e0bb5d2a8d08249b2ebf06c4864c2f9010697c1e2923f"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "tauri"
