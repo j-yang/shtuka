@@ -318,7 +318,7 @@ mod tests {
     fn cell_to_string_integers() {
         assert_eq!(cell_to_string(&Data::Int(42)), "42");
         assert_eq!(cell_to_string(&Data::Float(3.0)), "3");
-        assert_eq!(cell_to_string(&Data::Float(3.14)), "3.14");
+        assert_eq!(cell_to_string(&Data::Float(3.5)), "3.5");
         assert_eq!(cell_to_string(&Data::Bool(true)), "true");
         assert_eq!(cell_to_string(&Data::Empty), "");
     }
