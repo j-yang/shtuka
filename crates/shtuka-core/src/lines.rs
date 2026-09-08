@@ -108,12 +108,24 @@ fn diff_middle(a: &[&str], b: &[&str], off_a: usize, off_b: usize, out: &mut Vec
 
     let (mut prev_a, mut prev_b) = (0usize, 0usize);
     for an in &anchors {
-        diff_into(&a[prev_a..an.a], &b[prev_b..an.b], off_a + prev_a, off_b + prev_b, out);
+        diff_into(
+            &a[prev_a..an.a],
+            &b[prev_b..an.b],
+            off_a + prev_a,
+            off_b + prev_b,
+            out,
+        );
         out.push(Op::equal(off_a + an.a, off_b + an.b, a[an.a], b[an.b]));
         prev_a = an.a + 1;
         prev_b = an.b + 1;
     }
-    diff_into(&a[prev_a..], &b[prev_b..], off_a + prev_a, off_b + prev_b, out);
+    diff_into(
+        &a[prev_a..],
+        &b[prev_b..],
+        off_a + prev_a,
+        off_b + prev_b,
+        out,
+    );
 }
 
 fn solve_exact(a: &[&str], b: &[&str], off_a: usize, off_b: usize, out: &mut Vec<Op>) {
@@ -297,7 +309,11 @@ fn lcs_row(a: &[&str], b: &[&str], rev: bool) -> Vec<i32> {
     let mut prev = vec![0i32; b.len() + 1];
     let mut cur = vec![0i32; b.len() + 1];
     let at = |s: &[&str], i: usize| -> usize {
-        if rev { s.len() - 1 - i } else { i }
+        if rev {
+            s.len() - 1 - i
+        } else {
+            i
+        }
     };
     for i in 0..a.len() {
         let ai = a[at(a, i)];
@@ -391,7 +407,11 @@ mod tests {
             let b_refs: Vec<&str> = b.iter().map(|s| s.as_str()).collect();
             let mut reference: Vec<Op> = Vec::new();
             lcs_full(&a_refs, &b_refs, 0, 0, &mut reference);
-            assert_eq!(lcs_len(&ops), lcs_len(&reference), "LCS len mismatch n={n} m={m} mod={md}");
+            assert_eq!(
+                lcs_len(&ops),
+                lcs_len(&reference),
+                "LCS len mismatch n={n} m={m} mod={md}"
+            );
         }
     }
 

@@ -53,8 +53,7 @@ use crate::lcs::lcs_diff;
 // ─── Output types ────────────────────────────────────────────────────────────
 
 /// Status of one cell, row, or column in the aligned grid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     Equal,
@@ -67,8 +66,7 @@ pub enum Status {
 /// the cell only exists on one side). For `Modified` cells, `old_segs` /
 /// `new_segs` carry word-level inline segments for highlighting only the
 /// changed words within the cell.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CellChange {
     pub status: Status,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -82,8 +80,7 @@ pub struct CellChange {
 }
 
 /// One aligned column: its display name and its status across the two sides.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GridColumn {
     pub name: String,
     pub status: Status,
@@ -92,8 +89,7 @@ pub struct GridColumn {
 /// One aligned row: its status and source-row pointers (1-based, 0 = absent).
 /// `header` is set only when the caller provides [`Init::Header`] and this row
 /// is the designated header row.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GridRow {
     pub status: Status,
     #[serde(rename = "rowA")]
@@ -105,8 +101,7 @@ pub struct GridRow {
 }
 
 /// The result of diffing two grids: aligned columns, rows, and per-cell status.
-#[derive(Debug, Default, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct GridDiff {
     pub columns: Vec<GridColumn>,
     pub rows: Vec<GridRow>,
@@ -129,8 +124,7 @@ pub struct GridDiff {
 /// Cost model for the table edit distance. All algorithmic thresholds (when to
 /// promote a delete+insert pair to `Modified`) are derived from these three
 /// numbers.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Cost {
     /// α — cost of inserting or deleting a row.
@@ -143,7 +137,11 @@ pub struct Cost {
 
 impl Default for Cost {
     fn default() -> Self {
-        Cost { row: 1.0, col: 1.0, cell: 1.0 }
+        Cost {
+            row: 1.0,
+            col: 1.0,
+            cell: 1.0,
+        }
     }
 }
 
@@ -153,8 +151,7 @@ impl Default for Cost {
 /// `Init` only controls the **starting point** — a better prior accelerates
 /// convergence and avoids bad local optima, but the algorithm's correctness
 /// and convergence guarantee do not depend on it.
-#[derive(Debug, Clone, Default)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub enum Init {
     /// Identity (positional) alignment — zero assumption. The most general
     /// choice; coordinate descent discovers the correct alignment from data
@@ -172,8 +169,7 @@ pub enum Init {
 }
 
 /// Configuration for [`grid_diff`].
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GridOptions {
     /// Cost model — determines all thresholds.
@@ -215,11 +211,7 @@ impl Default for GridOptions {
 /// `rows_a` / `rows_b` are arbitrary `&[Vec<String>]`. Each row is one record;
 /// each cell is already stringified. The algorithm has no knowledge of any
 /// particular file format.
-pub fn grid_diff(
-    rows_a: &[Vec<String>],
-    rows_b: &[Vec<String>],
-    opts: &GridOptions,
-) -> GridDiff {
+pub fn grid_diff(rows_a: &[Vec<String>], rows_b: &[Vec<String>], opts: &GridOptions) -> GridDiff {
     let wa = max_width(rows_a);
     let wb = max_width(rows_b);
 
@@ -260,9 +252,24 @@ struct Pair {
 }
 
 impl Pair {
-    fn both(a: usize, b: usize) -> Self { Pair { a: a as isize, b: b as isize } }
-    fn a_only(a: usize) -> Self { Pair { a: a as isize, b: -1 } }
-    fn b_only(b: usize) -> Self { Pair { a: -1, b: b as isize } }
+    fn both(a: usize, b: usize) -> Self {
+        Pair {
+            a: a as isize,
+            b: b as isize,
+        }
+    }
+    fn a_only(a: usize) -> Self {
+        Pair {
+            a: a as isize,
+            b: -1,
+        }
+    }
+    fn b_only(b: usize) -> Self {
+        Pair {
+            a: -1,
+            b: b as isize,
+        }
+    }
 }
 
 // ─── Initialization ──────────────────────────────────────────────────────────
@@ -300,8 +307,12 @@ fn positional_pairs(na: usize, nb: usize) -> Vec<Pair> {
 
 fn header_pairs(head_a: &[String], head_b: &[String], wa: usize, wb: usize) -> Vec<Pair> {
     let norm = |s: &str| s.trim().to_lowercase();
-    let ka: Vec<String> = (0..wa).map(|i| norm(head_a.get(i).map(|s| s.as_str()).unwrap_or(""))).collect();
-    let kb: Vec<String> = (0..wb).map(|i| norm(head_b.get(i).map(|s| s.as_str()).unwrap_or(""))).collect();
+    let ka: Vec<String> = (0..wa)
+        .map(|i| norm(head_a.get(i).map(|s| s.as_str()).unwrap_or("")))
+        .collect();
+    let kb: Vec<String> = (0..wb)
+        .map(|i| norm(head_b.get(i).map(|s| s.as_str()).unwrap_or("")))
+        .collect();
     let ops = lcs_diff(&ka, &kb);
     let mut pairs = Vec::new();
     for op in &ops {
@@ -334,7 +345,13 @@ fn align_1d(
     for op in &ops {
         match op.typ {
             OpType::Equal => {
-                repair_gap(&pending_del, &pending_ins, &mut pairs, sim_fn, modify_threshold);
+                repair_gap(
+                    &pending_del,
+                    &pending_ins,
+                    &mut pairs,
+                    sim_fn,
+                    modify_threshold,
+                );
                 pending_del.clear();
                 pending_ins.clear();
                 pairs.push(Pair::both(op.a - 1, op.b - 1));
@@ -344,7 +361,13 @@ fn align_1d(
             OpType::Replace => {}
         }
     }
-    repair_gap(&pending_del, &pending_ins, &mut pairs, sim_fn, modify_threshold);
+    repair_gap(
+        &pending_del,
+        &pending_ins,
+        &mut pairs,
+        sim_fn,
+        modify_threshold,
+    );
     pairs
 }
 
@@ -359,7 +382,8 @@ fn repair_gap(
     modify_threshold: f64,
 ) {
     let mut used_ins = vec![false; ins.len()];
-    let mut match_of_del: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    let mut match_of_del: std::collections::HashMap<usize, usize> =
+        std::collections::HashMap::new();
 
     for &d in dels {
         let mut best_j: isize = -1;
@@ -396,12 +420,7 @@ fn repair_gap(
 
 // ─── Row alignment: fix columns, optimize rows ───────────────────────────────
 
-fn align_rows(
-    a: &[Vec<String>],
-    b: &[Vec<String>],
-    col_align: &[Pair],
-    cost: &Cost,
-) -> Vec<Pair> {
+fn align_rows(a: &[Vec<String>], b: &[Vec<String>], col_align: &[Pair], cost: &Cost) -> Vec<Pair> {
     let common: Vec<(usize, usize)> = col_align
         .iter()
         .filter(|p| p.a >= 0 && p.b >= 0)
@@ -423,8 +442,16 @@ fn align_rows(
     let sim = |ra: usize, rb: usize| -> f64 {
         let mut same = 0;
         for &(ca, cb) in &common {
-            let va = a.get(ra).and_then(|r| r.get(ca)).map(|s| s.as_str()).unwrap_or("");
-            let vb = b.get(rb).and_then(|r| r.get(cb)).map(|s| s.as_str()).unwrap_or("");
+            let va = a
+                .get(ra)
+                .and_then(|r| r.get(ca))
+                .map(|s| s.as_str())
+                .unwrap_or("");
+            let vb = b
+                .get(rb)
+                .and_then(|r| r.get(cb))
+                .map(|s| s.as_str())
+                .unwrap_or("");
             if va == vb {
                 same += 1;
             }
@@ -437,12 +464,7 @@ fn align_rows(
 
 // ─── Column alignment: fix rows, optimize columns (dual) ─────────────────────
 
-fn align_cols(
-    a: &[Vec<String>],
-    b: &[Vec<String>],
-    row_align: &[Pair],
-    cost: &Cost,
-) -> Vec<Pair> {
+fn align_cols(a: &[Vec<String>], b: &[Vec<String>], row_align: &[Pair], cost: &Cost) -> Vec<Pair> {
     let common: Vec<(usize, usize)> = row_align
         .iter()
         .filter(|p| p.a >= 0 && p.b >= 0)
@@ -467,8 +489,16 @@ fn align_cols(
     let sim = |ca: usize, cb: usize| -> f64 {
         let mut same = 0;
         for &(ra, rb) in &common {
-            let va = a.get(ra).and_then(|r| r.get(ca)).map(|s| s.as_str()).unwrap_or("");
-            let vb = b.get(rb).and_then(|r| r.get(cb)).map(|s| s.as_str()).unwrap_or("");
+            let va = a
+                .get(ra)
+                .and_then(|r| r.get(ca))
+                .map(|s| s.as_str())
+                .unwrap_or("");
+            let vb = b
+                .get(rb)
+                .and_then(|r| r.get(cb))
+                .map(|s| s.as_str())
+                .unwrap_or("");
             if va == vb {
                 same += 1;
             }
@@ -592,16 +622,25 @@ fn column_name(k: usize, pair: Pair, head_a: &[String], head_b: &[String], init:
         Init::Positional => col_letter(k),
         Init::Header { .. } => {
             let from_b = if pair.b >= 0 {
-                head_b.get(pair.b as usize).map(|s| s.trim()).filter(|s| !s.is_empty())
+                head_b
+                    .get(pair.b as usize)
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
             } else {
                 None
             };
             let from_a = if pair.a >= 0 {
-                head_a.get(pair.a as usize).map(|s| s.trim()).filter(|s| !s.is_empty())
+                head_a
+                    .get(pair.a as usize)
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
             } else {
                 None
             };
-            from_b.or(from_a).map(|s| s.to_string()).unwrap_or_else(|| col_letter(k))
+            from_b
+                .or(from_a)
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| col_letter(k))
         }
     }
 }
@@ -612,8 +651,16 @@ fn build_grid_row(
     rows_b: &[Vec<String>],
     col_align: &[Pair],
 ) -> GridRow {
-    let ra: &[String] = if rp.a >= 0 { &rows_a[rp.a as usize] } else { &[] };
-    let rb: &[String] = if rp.b >= 0 { &rows_b[rp.b as usize] } else { &[] };
+    let ra: &[String] = if rp.a >= 0 {
+        &rows_a[rp.a as usize]
+    } else {
+        &[]
+    };
+    let rb: &[String] = if rp.b >= 0 {
+        &rows_b[rp.b as usize]
+    } else {
+        &[]
+    };
 
     let row_status = if rp.a < 0 {
         Status::Added
@@ -644,21 +691,57 @@ fn build_grid_row(
         let va = get(ra, slot.a);
         let vb = get(rb, slot.b);
         let cc = if slot.b < 0 {
-            CellChange { status: Status::Removed, old: va, new: String::new(), old_segs: Vec::new(), new_segs: Vec::new() }
+            CellChange {
+                status: Status::Removed,
+                old: va,
+                new: String::new(),
+                old_segs: Vec::new(),
+                new_segs: Vec::new(),
+            }
         } else if slot.a < 0 {
-            CellChange { status: Status::Added, old: String::new(), new: vb, old_segs: Vec::new(), new_segs: Vec::new() }
+            CellChange {
+                status: Status::Added,
+                old: String::new(),
+                new: vb,
+                old_segs: Vec::new(),
+                new_segs: Vec::new(),
+            }
         } else {
             match row_status {
-                Status::Added => CellChange { status: Status::Added, old: String::new(), new: vb, old_segs: Vec::new(), new_segs: Vec::new() },
-                Status::Removed => CellChange { status: Status::Removed, old: va, new: String::new(), old_segs: Vec::new(), new_segs: Vec::new() },
+                Status::Added => CellChange {
+                    status: Status::Added,
+                    old: String::new(),
+                    new: vb,
+                    old_segs: Vec::new(),
+                    new_segs: Vec::new(),
+                },
+                Status::Removed => CellChange {
+                    status: Status::Removed,
+                    old: va,
+                    new: String::new(),
+                    old_segs: Vec::new(),
+                    new_segs: Vec::new(),
+                },
                 _ => {
                     if va != vb {
                         modified = true;
                         let (old_segs, new_segs) = inline_segments(&va, &vb, DEFAULT_SIMILARITY)
                             .unwrap_or_else(|| (Vec::new(), Vec::new()));
-                        CellChange { status: Status::Modified, old: va, new: vb, old_segs, new_segs }
+                        CellChange {
+                            status: Status::Modified,
+                            old: va,
+                            new: vb,
+                            old_segs,
+                            new_segs,
+                        }
                     } else {
-                        CellChange { status: Status::Equal, old: String::new(), new: vb, old_segs: Vec::new(), new_segs: Vec::new() }
+                        CellChange {
+                            status: Status::Equal,
+                            old: String::new(),
+                            new: vb,
+                            old_segs: Vec::new(),
+                            new_segs: Vec::new(),
+                        }
                     }
                 }
             }
@@ -697,7 +780,9 @@ mod tests {
     use super::*;
 
     fn grid(rows: &[&[&str]]) -> Vec<Vec<String>> {
-        rows.iter().map(|r| r.iter().map(|s| s.to_string()).collect()).collect()
+        rows.iter()
+            .map(|r| r.iter().map(|s| s.to_string()).collect())
+            .collect()
     }
 
     fn counts(gd: &GridDiff) -> (usize, usize, usize, usize) {
@@ -723,8 +808,21 @@ mod tests {
 
     #[test]
     fn inserted_row_no_cascade() {
-        let a = grid(&[&["name", "amount"], &["Alice", "100"], &["Bob", "200"], &["Carl", "300"], &["Dave", "400"]]);
-        let b = grid(&[&["name", "amount"], &["Alice", "100"], &["Bob", "200"], &["NEW", "999"], &["Carl", "300"], &["Dave", "400"]]);
+        let a = grid(&[
+            &["name", "amount"],
+            &["Alice", "100"],
+            &["Bob", "200"],
+            &["Carl", "300"],
+            &["Dave", "400"],
+        ]);
+        let b = grid(&[
+            &["name", "amount"],
+            &["Alice", "100"],
+            &["Bob", "200"],
+            &["NEW", "999"],
+            &["Carl", "300"],
+            &["Dave", "400"],
+        ]);
         let gd = grid_diff(&a, &b, &GridOptions::default());
         let (added, removed, modified, equal) = counts(&gd);
         assert_eq!((added, modified, removed), (1, 0, 0));
@@ -746,7 +844,10 @@ mod tests {
         let a = grid(&[&["a", "c"], &["1", "3"], &["4", "6"]]);
         let b = grid(&[&["a", "b", "c"], &["1", "2", "3"], &["4", "5", "6"]]);
         let gd = grid_diff(&a, &b, &GridOptions::default());
-        assert!(gd.added_cols >= 1, "inserted column should be detected without header init");
+        assert!(
+            gd.added_cols >= 1,
+            "inserted column should be detected without header init"
+        );
     }
 
     #[test]
@@ -784,7 +885,10 @@ mod tests {
             big_a.push(vec![format!("r{i}"), "x".into()]);
             big_b.push(vec![format!("r{i}"), "x".into()]);
         }
-        let opts = GridOptions { max_rows: 2, ..GridOptions::default() };
+        let opts = GridOptions {
+            max_rows: 2,
+            ..GridOptions::default()
+        };
         let gd = grid_diff(&big_a, &big_b, &opts);
         assert!(!gd.notes.is_empty());
         assert!(gd.notes.iter().any(|n| n.contains("position")));
@@ -799,7 +903,10 @@ mod tests {
             ..GridOptions::default()
         };
         let gd = grid_diff(&a, &b, &opts);
-        assert!(gd.rows.iter().any(|r| r.header), "header flag should be set");
+        assert!(
+            gd.rows.iter().any(|r| r.header),
+            "header flag should be set"
+        );
     }
 
     #[test]
@@ -903,15 +1010,24 @@ mod tests {
         // Default cost (α=1, γ=1, n=4): threshold = 0.5. sim = 0/4 → NOT modified.
         let gd = grid_diff(&a, &b, &GridOptions::default());
         let (_, _, modified, _) = counts(&gd);
-        assert_eq!(modified, 0, "0% similarity should not be modified with default cost");
+        assert_eq!(
+            modified, 0,
+            "0% similarity should not be modified with default cost"
+        );
 
         // High row cost (α=10, γ=1, n=4): threshold = -4. sim = 0 ≥ -4 → Modified.
         let opts = GridOptions {
-            cost: Cost { row: 10.0, ..Cost::default() },
+            cost: Cost {
+                row: 10.0,
+                ..Cost::default()
+            },
             ..GridOptions::default()
         };
         let gd = grid_diff(&a, &b, &opts);
         let (_, _, modified, _) = counts(&gd);
-        assert_eq!(modified, 1, "high row cost forces modified even with 0% similarity");
+        assert_eq!(
+            modified, 1,
+            "high row cost forces modified even with 0% similarity"
+        );
     }
 }

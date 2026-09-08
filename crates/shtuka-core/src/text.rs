@@ -5,16 +5,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::inline::{Op, OpType, DEFAULT_SIMILARITY};
 
-#[derive(Debug, Default, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct TextSummary {
     pub equal: usize,
     pub insert: usize,
     pub delete: usize,
 }
 
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TextResult {
     #[serde(rename = "fileType")]
     pub file_type: String,

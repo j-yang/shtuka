@@ -4,7 +4,7 @@
 //! added/removed/modified/equal. The output carries no layout information
 //! (column widths, font sizes, borders) — consumers control rendering entirely.
 
-use crate::inline::{inline_segments, Seg, DEFAULT_SIMILARITY, OpType};
+use crate::inline::{inline_segments, OpType, Seg, DEFAULT_SIMILARITY};
 use crate::lines::diff;
 
 use serde::{Deserialize, Serialize};
@@ -19,8 +19,7 @@ const ROW_MATCH_SIMILARITY: f64 = 0.5;
 
 /// Visual style of one cell — semantic only, no layout. Consumers control
 /// rendering (column widths, fonts, borders) entirely.
-#[derive(Debug, Clone, Default, PartialEq)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CellStyle {
     /// Background color "#rrggbb" (from \clcbpat + \colortbl), empty = none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -58,8 +57,7 @@ fn is_zero_f64(v: &f64) -> bool {
 }
 
 /// One parsed cell: its text and style.
-#[derive(Debug, Clone, Default)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Cell {
     pub text: String,
     #[serde(default)]
@@ -68,8 +66,7 @@ pub struct Cell {
 
 /// A diffed cell in the output: the A and B cells (either may be absent) and the
 /// change status.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiffCell {
     pub status: String, // equal | modified | added | removed
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,8 +82,7 @@ pub struct DiffCell {
 }
 
 /// A diffed row: aligned cells plus the row-level status.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiffRow {
     pub status: String, // equal | modified | added | removed
     /// Which part of the document this row belongs to: "header" | "body" |
@@ -98,8 +94,7 @@ pub struct DiffRow {
     pub cells: Vec<DiffCell>,
 }
 
-#[derive(Debug, Default, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct RtfResult {
     #[serde(rename = "fileType")]
     pub file_type: String,
@@ -126,7 +121,13 @@ pub fn rtf_diff(path_a: &str, path_b: &str) -> Result<RtfResult, String> {
 
     // Row alignment by text signature (same LCS approach as text/excel), so an
     // inserted row stays a single insert instead of cascading.
-    let sig = |r: &Row| r.cells.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join("\u{0}");
+    let sig = |r: &Row| {
+        r.cells
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\u{0}")
+    };
     let sig_a: Vec<String> = rows_a.iter().map(sig).collect();
     let sig_b: Vec<String> = rows_b.iter().map(sig).collect();
     let ops = diff(&sig_a, &sig_b);
@@ -140,7 +141,8 @@ pub fn rtf_diff(path_a: &str, path_b: &str) -> Result<RtfResult, String> {
         for p in pairs {
             match p {
                 RowMatch::Modified(ai, bi) => {
-                    res.rows.push(diff_row(Some(&rows_a[ai]), Some(&rows_b[bi])));
+                    res.rows
+                        .push(diff_row(Some(&rows_a[ai]), Some(&rows_b[bi])));
                     res.modified += 1;
                 }
                 RowMatch::Removed(ai) => {
@@ -219,7 +221,8 @@ fn mono_font_indices(s: &str) -> Vec<usize> {
                 while j < n && chars[j].is_ascii_digit() {
                     j += 1;
                 }
-                let param: Option<usize> = chars[num_start..j].iter().collect::<String>().parse().ok();
+                let param: Option<usize> =
+                    chars[num_start..j].iter().collect::<String>().parse().ok();
                 match word.as_str() {
                     "f" => cur_idx = param,
                     "fmodern" => {
@@ -318,7 +321,11 @@ fn pair_rows(dels: &[usize], ins: &[usize], rows_a: &[Row], rows_b: &[Row]) -> V
 /// The row's label = its first non-empty cell text. Two rows "match by label"
 /// when those are equal and non-empty — the primary-key signal for these tables.
 fn first_label(r: &Row) -> &str {
-    r.cells.iter().map(|c| c.text.trim()).find(|t| !t.is_empty()).unwrap_or("")
+    r.cells
+        .iter()
+        .map(|c| c.text.trim())
+        .find(|t| !t.is_empty())
+        .unwrap_or("")
 }
 
 fn labels_match(a: &Row, b: &Row) -> bool {
@@ -421,13 +428,31 @@ fn diff_row(a: Option<&Row>, b: Option<&Row>) -> DiffRow {
                 }
             }
         };
-        cells.push(DiffCell { status: status.into(), a: ac, b: bc, a_segs, b_segs });
+        cells.push(DiffCell {
+            status: status.into(),
+            a: ac,
+            b: bc,
+            a_segs,
+            b_segs,
+        });
     }
 
-    let status = if row_status == "equal" && any_mod { "modified" } else { row_status };
+    let status = if row_status == "equal" && any_mod {
+        "modified"
+    } else {
+        row_status
+    };
     // Region comes from whichever side has the row (they agree when both exist).
-    let region = a.or(b).map(|r| region_str(r.region)).unwrap_or("").to_string();
-    DiffRow { status: status.into(), region, cells }
+    let region = a
+        .or(b)
+        .map(|r| region_str(r.region))
+        .unwrap_or("")
+        .to_string();
+    DiffRow {
+        status: status.into(),
+        region,
+        cells,
+    }
 }
 
 /// Serialize a [`Region`] to the string the frontend consumes.
@@ -449,7 +474,10 @@ struct Row {
 
 impl Default for Row {
     fn default() -> Self {
-        Row { cells: Vec::new(), region: Region::Body }
+        Row {
+            cells: Vec::new(),
+            region: Region::Body,
+        }
     }
 }
 
@@ -468,8 +496,8 @@ struct CharState {
 /// from the current paragraph alignment, not here.
 #[derive(Debug, Clone, Default)]
 struct CellDef {
-    bg_idx: usize,   // \clcbpat color index
-    cellx: i64,      // \cellx right-edge coordinate in twips (0 = unset)
+    bg_idx: usize, // \clcbpat color index
+    cellx: i64,    // \cellx right-edge coordinate in twips (0 = unset)
 }
 
 fn is_ascii_letter(c: char) -> bool {
@@ -479,9 +507,17 @@ fn is_ascii_letter(c: char) -> bool {
 fn is_destination(word: &str) -> bool {
     matches!(
         word,
-        "fonttbl" | "stylesheet" | "info" | "pict"
-            | "listtable" | "listoverridetable" | "rsidtbl" | "generator" | "themedata"
-            | "datastore" | "latentstyles"
+        "fonttbl"
+            | "stylesheet"
+            | "info"
+            | "pict"
+            | "listtable"
+            | "listoverridetable"
+            | "rsidtbl"
+            | "generator"
+            | "themedata"
+            | "datastore"
+            | "latentstyles"
     )
 }
 
@@ -607,11 +643,25 @@ fn parse_rtf_tables(s: &str) -> Vec<Row> {
                     }
 
                     handle_word(
-                        &word, param, neg, &param_str, depth, &mono_fonts,
-                        &mut skip_depth, &mut in_colortbl, &mut cur_color, &mut colors,
-                        &mut cs, &mut cur_align, &mut pending_def, &mut cell_defs,
-                        &mut row_cells, &mut cur_text, &mut rows,
-                        &mut region, &mut region_depth,
+                        &word,
+                        param,
+                        neg,
+                        &param_str,
+                        depth,
+                        &mono_fonts,
+                        &mut skip_depth,
+                        &mut in_colortbl,
+                        &mut cur_color,
+                        &mut colors,
+                        &mut cs,
+                        &mut cur_align,
+                        &mut pending_def,
+                        &mut cell_defs,
+                        &mut row_cells,
+                        &mut cur_text,
+                        &mut rows,
+                        &mut region,
+                        &mut region_depth,
                     );
 
                     if word == "u" && j < n {
@@ -646,7 +696,13 @@ fn parse_rtf_tables(s: &str) -> Vec<Row> {
 
     // Headers/footers repeat on every page; keep only the first occurrence of
     // each distinct row, and lay the document out as: headers, body, footers.
-    let key = |r: &Row| r.cells.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join("\u{1}");
+    let key = |r: &Row| {
+        r.cells
+            .iter()
+            .map(|c| c.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\u{1}")
+    };
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let (mut headers, mut body, mut footers) = (Vec::new(), Vec::new(), Vec::new());
     for row in rows {
@@ -691,10 +747,20 @@ impl ColorAccum {
 /// Cells store color *indices* during parse (encoded in style.bg/color as
 /// "idx:N"); resolve_colors swaps them for hex now that \colortbl is parsed.
 fn resolve_colors(cell: &mut Cell, colors: &[String]) {
-    if let Some(idx) = cell.style.bg.strip_prefix("idx:").and_then(|s| s.parse::<usize>().ok()) {
+    if let Some(idx) = cell
+        .style
+        .bg
+        .strip_prefix("idx:")
+        .and_then(|s| s.parse::<usize>().ok())
+    {
         cell.style.bg = colors.get(idx).cloned().unwrap_or_default();
     }
-    if let Some(idx) = cell.style.color.strip_prefix("idx:").and_then(|s| s.parse::<usize>().ok()) {
+    if let Some(idx) = cell
+        .style
+        .color
+        .strip_prefix("idx:")
+        .and_then(|s| s.parse::<usize>().ok())
+    {
         cell.style.color = colors.get(idx).cloned().unwrap_or_default();
     }
 }
@@ -727,7 +793,11 @@ fn handle_word(
     }
     // \header / \footer open a region group whose rows we keep (deduped later).
     if (word == "header" || word == "footer") && *skip_depth < 0 {
-        *region = if word == "header" { Region::Header } else { Region::Footer };
+        *region = if word == "header" {
+            Region::Header
+        } else {
+            Region::Footer
+        };
         *region_depth = depth;
         return;
     }
@@ -762,7 +832,7 @@ fn handle_word(
         "cf" => cs.color_idx = param as usize,
         "b" => cs.bold = param_str.is_empty() || param != 0,
         "f" => cs.mono = mono_fonts.contains(&(param as usize)), // fixed-pitch font from \fonttbl
-        "fs" => cs.fs = param.max(0) as u32, // font size in half-points
+        "fs" => cs.fs = param.max(0) as u32,                     // font size in half-points
         "plain" => *cs = CharState::default(),
         // --- paragraph reset: \pard clears paragraph props, incl. alignment
         // (RTF default is left). Each cell's \pard...\ql/\qc/\qr sets its own. ---
@@ -791,7 +861,10 @@ fn handle_word(
         }
         "row" => {
             if !row_cells.is_empty() {
-                rows.push(Row { cells: std::mem::take(row_cells), region: *region });
+                rows.push(Row {
+                    cells: std::mem::take(row_cells),
+                    region: *region,
+                });
             }
             cur_text.clear();
         }
@@ -811,13 +884,7 @@ fn handle_word(
     }
 }
 
-fn make_cell(
-    text: &str,
-    cs: &CharState,
-    def: &CellDef,
-    cur_align: &str,
-    width_pct: f64,
-) -> Cell {
+fn make_cell(text: &str, cs: &CharState, def: &CellDef, cur_align: &str, width_pct: f64) -> Cell {
     // Alignment is the current paragraph alignment (\ql/\qc/\qr set right before
     // this \cell). Empty = RTF default (left).
     let align = cur_align.to_string();
@@ -836,7 +903,10 @@ fn make_cell(
     if cs.color_idx > 0 {
         style.color = format!("idx:{}", cs.color_idx);
     }
-    Cell { text: normalize_cell(text), style }
+    Cell {
+        text: normalize_cell(text),
+        style,
+    }
 }
 
 /// column_width_pct derives cell `idx`'s width as a fraction of the row's total
@@ -853,7 +923,11 @@ fn column_width_pct(idx: usize, cell_defs: &[CellDef]) -> f64 {
         Some(d) if d.cellx > 0 => d.cellx,
         _ => return 0.0,
     };
-    let left = if idx == 0 { 0 } else { cell_defs[idx - 1].cellx };
+    let left = if idx == 0 {
+        0
+    } else {
+        cell_defs[idx - 1].cellx
+    };
     let width = right - left;
     if width <= 0 {
         return 0.0;
@@ -944,7 +1018,12 @@ mod tests {
         std::fs::write(&p, rtf).unwrap();
         let ps = p.to_string_lossy();
         let r = rtf_diff(&ps, &ps).unwrap();
-        assert_eq!(r.added + r.modified + r.removed, 0, "self diff not clean: {:?}", (r.added, r.modified, r.removed));
+        assert_eq!(
+            r.added + r.modified + r.removed,
+            0,
+            "self diff not clean: {:?}",
+            (r.added, r.modified, r.removed)
+        );
         assert_eq!(r.rows.len(), 2);
         let _ = std::fs::remove_file(&p);
     }

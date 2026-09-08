@@ -21,8 +21,7 @@ use crate::lcs::{char_similarity, lcs_diff, tokenize};
 
 /// Op type emitted by a line-diff engine. `Replace` is never produced by raw
 /// line-diff; it appears only after [`pair_replacements`] post-processing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OpType {
     Equal,
@@ -37,8 +36,7 @@ pub enum OpType {
 /// that side, for Insert / Delete). `old` / `new` carry the source text; for
 /// `Equal` they are equal, for `Delete` `new` is empty, for `Insert` `old` is
 /// empty. `old_segs` / `new_segs` are populated only for [`OpType::Replace`].
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Op {
     #[serde(rename = "type")]
     pub typ: OpType,
@@ -53,8 +51,7 @@ pub struct Op {
 }
 
 /// A word/token-level inline segment with its "changed vs the other side" flag.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Seg {
     pub text: String,
     pub changed: bool,
@@ -130,8 +127,7 @@ impl Op {
 }
 
 /// Diff statistics derived from an edit script.
-#[derive(Debug, Clone, Default)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Stats {
     #[serde(rename = "additions")]
     pub additions: usize,
@@ -262,7 +258,10 @@ pub fn inline_segments(a: &str, b: &str, threshold: f64) -> Option<(Vec<Seg>, Ve
                 return;
             }
         }
-        segs.push(Seg { text: text.to_string(), changed });
+        segs.push(Seg {
+            text: text.to_string(),
+            changed,
+        });
     };
     for op in &ops {
         match op.typ {
@@ -291,8 +290,18 @@ mod tests {
         let out = pair_replacements(ops, DEFAULT_SIMILARITY);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].typ, OpType::Replace);
-        let old_chg: String = out[0].old_segs.iter().filter(|s| s.changed).map(|s| s.text.clone()).collect();
-        let new_chg: String = out[0].new_segs.iter().filter(|s| s.changed).map(|s| s.text.clone()).collect();
+        let old_chg: String = out[0]
+            .old_segs
+            .iter()
+            .filter(|s| s.changed)
+            .map(|s| s.text.clone())
+            .collect();
+        let new_chg: String = out[0]
+            .new_segs
+            .iter()
+            .filter(|s| s.changed)
+            .map(|s| s.text.clone())
+            .collect();
         assert_eq!(old_chg, "17");
         assert_eq!(new_chg, "18");
     }
@@ -313,8 +322,16 @@ mod tests {
     fn inline_only_marks_changed_word() {
         let (old_segs, new_segs) =
             inline_segments("foo bar", "foo baz", DEFAULT_SIMILARITY).expect("similar enough");
-        let old_changed: String = old_segs.iter().filter(|s| s.changed).map(|s| s.text.clone()).collect();
-        let new_changed: String = new_segs.iter().filter(|s| s.changed).map(|s| s.text.clone()).collect();
+        let old_changed: String = old_segs
+            .iter()
+            .filter(|s| s.changed)
+            .map(|s| s.text.clone())
+            .collect();
+        let new_changed: String = new_segs
+            .iter()
+            .filter(|s| s.changed)
+            .map(|s| s.text.clone())
+            .collect();
         assert_eq!(old_changed, "bar");
         assert_eq!(new_changed, "baz");
     }
@@ -323,7 +340,8 @@ mod tests {
     fn scattered_number_changes_word_level() {
         let a = "ROW01 12 0.0617 0.020 0.0400 0.075";
         let b = "ROW01 15 0.0580 0.020 0.0400 0.075";
-        let (old_segs, new_segs) = inline_segments(a, b, DEFAULT_SIMILARITY).expect("similar enough");
+        let (old_segs, new_segs) =
+            inline_segments(a, b, DEFAULT_SIMILARITY).expect("similar enough");
         assert_eq!(old_segs.len(), new_segs.len());
         let new_changed: Vec<String> = new_segs
             .iter()
@@ -332,7 +350,11 @@ mod tests {
             .collect();
         assert!(new_changed.iter().any(|s| s.contains("15")));
         assert!(new_changed.iter().any(|s| s.contains("0580")));
-        let unchanged: String = new_segs.iter().filter(|s| !s.changed).map(|s| s.text.clone()).collect();
+        let unchanged: String = new_segs
+            .iter()
+            .filter(|s| !s.changed)
+            .map(|s| s.text.clone())
+            .collect();
         assert!(unchanged.contains("0.0400"));
     }
 
@@ -366,7 +388,11 @@ mod tests {
     fn empty_inputs() {
         let out = pair_replacements(Vec::new(), DEFAULT_SIMILARITY);
         assert!(out.is_empty());
-        assert!(inline_segments("", "", DEFAULT_SIMILARITY).is_none()
-            || inline_segments("", "", DEFAULT_SIMILARITY).map(|(a, b)| a.is_empty() && b.is_empty()).unwrap_or(false));
+        assert!(
+            inline_segments("", "", DEFAULT_SIMILARITY).is_none()
+                || inline_segments("", "", DEFAULT_SIMILARITY)
+                    .map(|(a, b)| a.is_empty() && b.is_empty())
+                    .unwrap_or(false)
+        );
     }
 }

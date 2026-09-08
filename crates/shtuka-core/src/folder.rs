@@ -23,15 +23,13 @@ struct FileMeta {
     size: u64,
 }
 
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Rename {
     pub from: String,
     pub to: String,
 }
 
-#[derive(Debug, Default, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Summary {
     #[serde(rename = "totalA")]
     pub total_a: usize,
@@ -44,8 +42,7 @@ pub struct Summary {
     pub renamed: usize,
 }
 
-#[derive(Debug, Default, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Comparison {
     #[serde(rename = "pathA")]
     pub path_a: String,
@@ -72,7 +69,11 @@ pub fn compare(path_a: &str, path_b: &str) -> io::Result<Comparison> {
     let a_set: HashMap<&str, &FileMeta> = files_a.iter().map(|f| (f.rel.as_str(), f)).collect();
     let b_set: HashMap<&str, &FileMeta> = files_b.iter().map(|f| (f.rel.as_str(), f)).collect();
 
-    let common: Vec<&str> = a_set.keys().copied().filter(|p| b_set.contains_key(p)).collect();
+    let common: Vec<&str> = a_set
+        .keys()
+        .copied()
+        .filter(|p| b_set.contains_key(p))
+        .collect();
     let common_set: HashSet<&str> = common.iter().copied().collect();
 
     let mut to_hash: Vec<&Path> = Vec::new();
@@ -88,10 +89,14 @@ pub fn compare(path_a: &str, path_b: &str) -> io::Result<Comparison> {
         }
     }
 
-    let a_orphans: Vec<&FileMeta> =
-        files_a.iter().filter(|f| !common_set.contains(f.rel.as_str())).collect();
-    let b_orphans: Vec<&FileMeta> =
-        files_b.iter().filter(|f| !common_set.contains(f.rel.as_str())).collect();
+    let a_orphans: Vec<&FileMeta> = files_a
+        .iter()
+        .filter(|f| !common_set.contains(f.rel.as_str()))
+        .collect();
+    let b_orphans: Vec<&FileMeta> = files_b
+        .iter()
+        .filter(|f| !common_set.contains(f.rel.as_str()))
+        .collect();
     let mut b_sizes: HashMap<u64, usize> = HashMap::new();
     for f in &b_orphans {
         *b_sizes.entry(f.size).or_insert(0) += 1;
@@ -164,7 +169,10 @@ pub fn compare(path_a: &str, path_b: &str) -> io::Result<Comparison> {
                 if renamed_to.contains(b_path) {
                     continue;
                 }
-                cmp.renamed.push(Rename { from: f.rel.clone(), to: b_path.to_string() });
+                cmp.renamed.push(Rename {
+                    from: f.rel.clone(),
+                    to: b_path.to_string(),
+                });
                 renamed_from.insert(f.rel.as_str());
                 renamed_to.insert(b_path);
             }
@@ -220,8 +228,14 @@ fn walk(root: &str) -> io::Result<Vec<FileMeta>> {
             .strip_prefix(root_path)
             .map(|p| p.to_string_lossy().replace('\\', "/"))
             .unwrap_or_else(|_| path.to_string_lossy().to_string());
-        let meta = entry.metadata().map_err(|e| io::Error::other(e.to_string()))?;
-        files.push(FileMeta { rel, abs: path.to_path_buf(), size: meta.len() });
+        let meta = entry
+            .metadata()
+            .map_err(|e| io::Error::other(e.to_string()))?;
+        files.push(FileMeta {
+            rel,
+            abs: path.to_path_buf(),
+            size: meta.len(),
+        });
     }
     Ok(files)
 }

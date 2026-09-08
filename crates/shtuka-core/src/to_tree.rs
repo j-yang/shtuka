@@ -44,8 +44,12 @@ pub fn grid_to_trees(sheet_name: &str, grid: &GridDiff) -> TreePair {
             .unwrap_or_else(|| format!("col{ci}"))
     };
 
-    let mut a = TreeNode::new("sheet").with_identity(sheet_name).with_label(sheet_name);
-    let mut b = TreeNode::new("sheet").with_identity(sheet_name).with_label(sheet_name);
+    let mut a = TreeNode::new("sheet")
+        .with_identity(sheet_name)
+        .with_label(sheet_name);
+    let mut b = TreeNode::new("sheet")
+        .with_identity(sheet_name)
+        .with_label(sheet_name);
 
     for (ri, row) in grid.rows.iter().enumerate() {
         // Skip rows unchanged on both sides? No — keep them, so the tree is the
@@ -137,12 +141,18 @@ fn block_to_node(key: &str, block: &Block) -> TreeNode {
             n
         }
         Block::Table { rows } => {
-            let flat = rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
+            let flat = rows
+                .iter()
+                .map(|r| r.join("\t"))
+                .collect::<Vec<_>>()
+                .join("\n");
             TreeNode::new("table").with_identity(key).with_text(flat)
         }
         Block::Image { hash, .. } => {
             // The content hash is the diff key: a swapped image changes it.
-            TreeNode::new("image").with_identity(key).with_attr("hash", hash)
+            TreeNode::new("image")
+                .with_identity(key)
+                .with_attr("hash", hash)
         }
     }
 }
@@ -174,10 +184,18 @@ pub fn pptx_to_trees(res: &PptxResult) -> TreePair {
         let a_present = slide.status != "added";
         let b_present = slide.status != "removed";
         if a_present {
-            a = a.with_child(TreeNode::new("slide").with_identity(&key).with_text(a_lines.join("\n")));
+            a = a.with_child(
+                TreeNode::new("slide")
+                    .with_identity(&key)
+                    .with_text(a_lines.join("\n")),
+            );
         }
         if b_present {
-            b = b.with_child(TreeNode::new("slide").with_identity(&key).with_text(b_lines.join("\n")));
+            b = b.with_child(
+                TreeNode::new("slide")
+                    .with_identity(&key)
+                    .with_text(b_lines.join("\n")),
+            );
         }
     }
     TreePair { a, b }
@@ -234,8 +252,14 @@ mod tests {
         // A tiny 2-col grid: one equal row, one modified cell, one added row.
         let grid = GridDiff {
             columns: vec![
-                crate::grid::GridColumn { name: "VAR".into(), status: Status::Equal },
-                crate::grid::GridColumn { name: "LABEL".into(), status: Status::Equal },
+                crate::grid::GridColumn {
+                    name: "VAR".into(),
+                    status: Status::Equal,
+                },
+                crate::grid::GridColumn {
+                    name: "LABEL".into(),
+                    status: Status::Equal,
+                },
             ],
             rows: vec![
                 crate::grid::GridRow {
@@ -303,13 +327,49 @@ mod tests {
     #[test]
     fn docx_pair_roundtrips_through_patch() {
         use crate::docx::{Block, DocxResult, DocxRow};
-        let para = |t: &str| Block::Paragraph { runs: vec![], text: t.into(), align: String::new(), heading: 0 };
+        let para = |t: &str| Block::Paragraph {
+            runs: vec![],
+            text: t.into(),
+            align: String::new(),
+            heading: 0,
+        };
         let res = DocxResult {
             rows: vec![
-                DocxRow { status: "equal".into(), a: Some(para("Intro")), b: Some(para("Intro")), a_segs: vec![], b_segs: vec![] },
-                DocxRow { status: "modified".into(), a: Some(para("old body")), b: Some(para("new body")), a_segs: vec![], b_segs: vec![] },
-                DocxRow { status: "added".into(), a: None, b: Some(Block::Image { data_url: "d".into(), hash: "abc".into(), w: 0, h: 0 }), a_segs: vec![], b_segs: vec![] },
-                DocxRow { status: "removed".into(), a: Some(Block::Table { rows: vec![vec!["x".into()]] }), b: None, a_segs: vec![], b_segs: vec![] },
+                DocxRow {
+                    status: "equal".into(),
+                    a: Some(para("Intro")),
+                    b: Some(para("Intro")),
+                    a_segs: vec![],
+                    b_segs: vec![],
+                },
+                DocxRow {
+                    status: "modified".into(),
+                    a: Some(para("old body")),
+                    b: Some(para("new body")),
+                    a_segs: vec![],
+                    b_segs: vec![],
+                },
+                DocxRow {
+                    status: "added".into(),
+                    a: None,
+                    b: Some(Block::Image {
+                        data_url: "d".into(),
+                        hash: "abc".into(),
+                        w: 0,
+                        h: 0,
+                    }),
+                    a_segs: vec![],
+                    b_segs: vec![],
+                },
+                DocxRow {
+                    status: "removed".into(),
+                    a: Some(Block::Table {
+                        rows: vec![vec!["x".into()]],
+                    }),
+                    b: None,
+                    a_segs: vec![],
+                    b_segs: vec![],
+                },
             ],
             ..Default::default()
         };
@@ -323,16 +383,43 @@ mod tests {
         use crate::rtf::{Cell, DiffCell, DiffRow, RtfResult};
         let cell = |st: &str, a: Option<&str>, b: Option<&str>| DiffCell {
             status: st.into(),
-            a: a.map(|t| Cell { text: t.into(), style: Default::default() }),
-            b: b.map(|t| Cell { text: t.into(), style: Default::default() }),
+            a: a.map(|t| Cell {
+                text: t.into(),
+                style: Default::default(),
+            }),
+            b: b.map(|t| Cell {
+                text: t.into(),
+                style: Default::default(),
+            }),
             a_segs: vec![],
             b_segs: vec![],
         };
         let res = RtfResult {
             rows: vec![
-                DiffRow { status: "equal".into(), region: "body".into(), cells: vec![cell("equal", Some("Age"), Some("Age")), cell("equal", Some("52"), Some("52"))] },
-                DiffRow { status: "modified".into(), region: "body".into(), cells: vec![cell("equal", Some("Sex"), Some("Sex")), cell("modified", Some("M"), Some("F"))] },
-                DiffRow { status: "added".into(), region: "body".into(), cells: vec![cell("added", None, Some("Race")), cell("added", None, Some("White"))] },
+                DiffRow {
+                    status: "equal".into(),
+                    region: "body".into(),
+                    cells: vec![
+                        cell("equal", Some("Age"), Some("Age")),
+                        cell("equal", Some("52"), Some("52")),
+                    ],
+                },
+                DiffRow {
+                    status: "modified".into(),
+                    region: "body".into(),
+                    cells: vec![
+                        cell("equal", Some("Sex"), Some("Sex")),
+                        cell("modified", Some("M"), Some("F")),
+                    ],
+                },
+                DiffRow {
+                    status: "added".into(),
+                    region: "body".into(),
+                    cells: vec![
+                        cell("added", None, Some("Race")),
+                        cell("added", None, Some("White")),
+                    ],
+                },
             ],
             ..Default::default()
         };
@@ -346,9 +433,24 @@ mod tests {
         use crate::pptx::{PptxResult, SlideDiff};
         let res = PptxResult {
             slides: vec![
-                SlideDiff { status: "equal".into(), slide_a: 1, slide_b: 1, ops: vec![Op::equal(0, 0, "Title", "Title")] },
-                SlideDiff { status: "modified".into(), slide_a: 2, slide_b: 2, ops: vec![Op::replace(0, 0, "old", "new", vec![], vec![])] },
-                SlideDiff { status: "added".into(), slide_a: 0, slide_b: 3, ops: vec![Op::insert(0, "brand new slide")] },
+                SlideDiff {
+                    status: "equal".into(),
+                    slide_a: 1,
+                    slide_b: 1,
+                    ops: vec![Op::equal(0, 0, "Title", "Title")],
+                },
+                SlideDiff {
+                    status: "modified".into(),
+                    slide_a: 2,
+                    slide_b: 2,
+                    ops: vec![Op::replace(0, 0, "old", "new", vec![], vec![])],
+                },
+                SlideDiff {
+                    status: "added".into(),
+                    slide_a: 0,
+                    slide_b: 3,
+                    ops: vec![Op::insert(0, "brand new slide")],
+                },
             ],
             ..Default::default()
         };

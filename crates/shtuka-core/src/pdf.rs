@@ -6,8 +6,8 @@
 //! `libpdfium.so` on Linux) is located via `PDFIUM_LIB_PATH`, then next to the
 //! executable, then the system loader.
 
-use crate::lines::diff;
 use crate::inline::OpType;
+use crate::lines::diff;
 use crate::text::{build_text_result, TextResult};
 use pdfium_render::prelude::{PdfRenderConfig, Pdfium};
 use serde::{Deserialize, Serialize};
@@ -57,8 +57,12 @@ pub fn pdf_diff_progress(
 ) -> Result<TextResult, String> {
     let pdfium = pdfium()?;
     let _guard = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let a = extract_lines(pdfium, path_a, &mut |done, total| progress("A", done, total))?;
-    let b = extract_lines(pdfium, path_b, &mut |done, total| progress("B", done, total))?;
+    let a = extract_lines(pdfium, path_a, &mut |done, total| {
+        progress("A", done, total)
+    })?;
+    let b = extract_lines(pdfium, path_b, &mut |done, total| {
+        progress("B", done, total)
+    })?;
     Ok(build_text_result(path_a, path_b, a, b))
 }
 
@@ -207,8 +211,7 @@ fn encode_png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
 
 /// A clickable in-page link (e.g. a TOC entry): its rectangle on the page,
 /// normalized 0..1 (top-left origin), and the 0-based page it jumps to.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PageLink {
     pub rect: HiRect,
     /// 0-based destination page index within the same document.
@@ -261,8 +264,7 @@ pub fn page_links(path: &str, page_index: usize) -> Result<Vec<PageLink>, String
 
 /// A highlight rectangle on a page, normalized to 0..1 (top-left origin) so the
 /// frontend can scale it to whatever pixel size the page image was rendered at.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HiRect {
     pub x: f32,
     pub y: f32,
@@ -285,13 +287,16 @@ fn union_rect(boxes: &[CharBox], start: usize, end: usize) -> Option<HiRect> {
             let (x0, y0, x1, y1) = (r.x, r.y, r.x + r.w, r.y + r.h);
             acc = Some(match acc {
                 None => (x0, y0, x1, y1),
-                Some((ax0, ay0, ax1, ay1)) => {
-                    (ax0.min(x0), ay0.min(y0), ax1.max(x1), ay1.max(y1))
-                }
+                Some((ax0, ay0, ax1, ay1)) => (ax0.min(x0), ay0.min(y0), ax1.max(x1), ay1.max(y1)),
             });
         }
     }
-    acc.map(|(x0, y0, x1, y1)| HiRect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+    acc.map(|(x0, y0, x1, y1)| HiRect {
+        x: x0,
+        y: y0,
+        w: x1 - x0,
+        h: y1 - y0,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -306,8 +311,7 @@ fn union_rect(boxes: &[CharBox], start: usize, end: usize) -> Option<HiRect> {
 // ---------------------------------------------------------------------------
 
 /// Which side of the diff a rectangle set belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
     A,
@@ -316,8 +320,7 @@ pub enum Side {
 
 /// What kind of change a line represents. In side-by-side, Removed shows on A,
 /// Added on B, Modified on both (with word-level highlights on each side).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangeKind {
     Added,
@@ -328,8 +331,7 @@ pub enum ChangeKind {
 /// Two-sided diff summary for the side-by-side view. The frontend renders both
 /// documents and asks for per-page rects lazily; `align` lets it keep the two
 /// columns scroll-synced and jump between changes.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocDiff {
     #[serde(rename = "pagesA")]
     pub pages_a: usize,
@@ -356,8 +358,7 @@ pub struct DocDiff {
 
 /// One row of the paired layout. `a`/`b` are 0-based page indices, or None when
 /// that side has no page in this row (a gap opposite an added/removed run).
-#[derive(Debug, Clone, Copy)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct RowPair {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub a: Option<usize>,
@@ -365,15 +366,13 @@ pub struct RowPair {
     pub b: Option<usize>,
 }
 
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChangedPage {
     pub page: usize,
     pub count: usize,
 }
 
-#[derive(Debug, Clone, Copy)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct PageAlign {
     #[serde(rename = "aPage")]
     pub a_page: usize,
@@ -382,8 +381,7 @@ pub struct PageAlign {
 }
 
 /// A highlight on a page, produced by the per-page geometry pass.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PageChange {
     pub kind: ChangeKind,
     pub rects: Vec<HiRect>,
@@ -448,8 +446,10 @@ pub fn doc_diff_progress(
         }
     }
     let to_pages = |m: &HashMap<usize, usize>| {
-        let mut v: Vec<ChangedPage> =
-            m.iter().map(|(&page, &count)| ChangedPage { page, count }).collect();
+        let mut v: Vec<ChangedPage> = m
+            .iter()
+            .map(|(&page, &count)| ChangedPage { page, count })
+            .collect();
         v.sort_unstable_by_key(|c| c.page);
         v
     };
@@ -501,16 +501,25 @@ fn build_rows(pages_a: usize, pages_b: usize, align: &[PageAlign]) -> Vec<RowPai
     let emit = |rows: &mut Vec<RowPair>, a: usize, a_to: usize, b: usize, b_to: usize| {
         let (mut i, mut j) = (a, b);
         while i < a_to && j < b_to {
-            rows.push(RowPair { a: Some(i), b: Some(j) });
+            rows.push(RowPair {
+                a: Some(i),
+                b: Some(j),
+            });
             i += 1;
             j += 1;
         }
         while i < a_to {
-            rows.push(RowPair { a: Some(i), b: None });
+            rows.push(RowPair {
+                a: Some(i),
+                b: None,
+            });
             i += 1;
         }
         while j < b_to {
-            rows.push(RowPair { a: None, b: Some(j) });
+            rows.push(RowPair {
+                a: None,
+                b: Some(j),
+            });
             j += 1;
         }
     };
@@ -520,7 +529,10 @@ fn build_rows(pages_a: usize, pages_b: usize, align: &[PageAlign]) -> Vec<RowPai
             continue; // already past this anchor
         }
         emit(&mut rows, a, aa, b, ba); // gap before the anchor
-        rows.push(RowPair { a: Some(aa), b: Some(ba) }); // the anchor row itself
+        rows.push(RowPair {
+            a: Some(aa),
+            b: Some(ba),
+        }); // the anchor row itself
         a = aa + 1;
         b = ba + 1;
     }
@@ -548,15 +560,31 @@ pub fn page_changes(
                     continue;
                 }
                 // A side shows Removed (whole line) and Modified (old words).
-                let boxes = c.a_index.and_then(|i| lines_a.get(i)).map(|l| l.boxes.as_slice());
+                let boxes = c
+                    .a_index
+                    .and_then(|i| lines_a.get(i))
+                    .map(|l| l.boxes.as_slice());
                 match c.kind {
                     ChangeKind::Removed => {
-                        let rects = boxes.and_then(|b| union_rect(b, 0, b.len())).into_iter().collect();
-                        out.push(PageChange { kind: c.kind, rects, counterpart: String::new(), text: c.a_text.clone() });
+                        let rects = boxes
+                            .and_then(|b| union_rect(b, 0, b.len()))
+                            .into_iter()
+                            .collect();
+                        out.push(PageChange {
+                            kind: c.kind,
+                            rects,
+                            counterpart: String::new(),
+                            text: c.a_text.clone(),
+                        });
                     }
                     ChangeKind::Modified => {
                         let rects = boxes.map(|b| word_rects(b, &c.a_segs)).unwrap_or_default();
-                        out.push(PageChange { kind: c.kind, rects, counterpart: c.b_text.clone(), text: c.a_text.clone() });
+                        out.push(PageChange {
+                            kind: c.kind,
+                            rects,
+                            counterpart: c.b_text.clone(),
+                            text: c.a_text.clone(),
+                        });
                     }
                     ChangeKind::Added => {}
                 }
@@ -565,15 +593,31 @@ pub fn page_changes(
                 if c.b_page != Some(page) {
                     continue;
                 }
-                let boxes = c.b_index.and_then(|i| lines_b.get(i)).map(|l| l.boxes.as_slice());
+                let boxes = c
+                    .b_index
+                    .and_then(|i| lines_b.get(i))
+                    .map(|l| l.boxes.as_slice());
                 match c.kind {
                     ChangeKind::Added => {
-                        let rects = boxes.and_then(|b| union_rect(b, 0, b.len())).into_iter().collect();
-                        out.push(PageChange { kind: c.kind, rects, counterpart: String::new(), text: c.b_text.clone() });
+                        let rects = boxes
+                            .and_then(|b| union_rect(b, 0, b.len()))
+                            .into_iter()
+                            .collect();
+                        out.push(PageChange {
+                            kind: c.kind,
+                            rects,
+                            counterpart: String::new(),
+                            text: c.b_text.clone(),
+                        });
                     }
                     ChangeKind::Modified => {
                         let rects = boxes.map(|b| word_rects(b, &c.b_segs)).unwrap_or_default();
-                        out.push(PageChange { kind: c.kind, rects, counterpart: c.a_text.clone(), text: c.b_text.clone() });
+                        out.push(PageChange {
+                            kind: c.kind,
+                            rects,
+                            counterpart: c.a_text.clone(),
+                            text: c.b_text.clone(),
+                        });
                     }
                     ChangeKind::Removed => {}
                 }
@@ -602,8 +646,17 @@ fn classify(lines_a: &[GeomLine], lines_b: &[GeomLine]) -> (Vec<BiChange>, Vec<P
     for (pa, pb) in &page_pairs {
         match (pa, pb) {
             (Some(pa), Some(pb)) => {
-                align.push(PageAlign { a_page: *pa, b_page: *pb });
-                diff_page_pair(lines_a, &a_by_page[*pa], lines_b, &b_by_page[*pb], &mut changes);
+                align.push(PageAlign {
+                    a_page: *pa,
+                    b_page: *pb,
+                });
+                diff_page_pair(
+                    lines_a,
+                    &a_by_page[*pa],
+                    lines_b,
+                    &b_by_page[*pb],
+                    &mut changes,
+                );
             }
             // A page with no counterpart: every line added / removed.
             (Some(pa), None) => {
@@ -811,7 +864,8 @@ fn diff_page_pair(
 ) {
     let text_a: Vec<&str> = a_idx.iter().map(|&i| lines_a[i].text.as_str()).collect();
     let text_b: Vec<&str> = b_idx.iter().map(|&j| lines_b[j].text.as_str()).collect();
-    let ops = crate::inline::pair_replacements(diff(&text_a, &text_b), crate::inline::DEFAULT_SIMILARITY);
+    let ops =
+        crate::inline::pair_replacements(diff(&text_a, &text_b), crate::inline::DEFAULT_SIMILARITY);
 
     for op in &ops {
         match op.typ {
@@ -834,11 +888,15 @@ fn diff_page_pair(
                     a_index: gi,
                     a_page: gi.map(|i| lines_a[i].page),
                     a_segs: op.old_segs.clone(),
-                    a_text: gi.map(|i| truncate(&lines_a[i].text, HOVER_TEXT_MAX)).unwrap_or_default(),
+                    a_text: gi
+                        .map(|i| truncate(&lines_a[i].text, HOVER_TEXT_MAX))
+                        .unwrap_or_default(),
                     b_index: gj,
                     b_page: gj.map(|j| lines_b[j].page),
                     b_segs: op.new_segs.clone(),
-                    b_text: gj.map(|j| truncate(&lines_b[j].text, HOVER_TEXT_MAX)).unwrap_or_default(),
+                    b_text: gj
+                        .map(|j| truncate(&lines_b[j].text, HOVER_TEXT_MAX))
+                        .unwrap_or_default(),
                 });
             }
         }
@@ -1022,7 +1080,11 @@ fn push_geom_line(lines: &mut Vec<GeomLine>, cur: &mut Vec<CharBox>, page: usize
     let raw: String = cur.iter().map(|c| c.ch).collect();
     let text = normalize_pdf_line(&raw);
     if !text.is_empty() {
-        lines.push(GeomLine { text, page, boxes: std::mem::take(cur) });
+        lines.push(GeomLine {
+            text,
+            page,
+            boxes: std::mem::take(cur),
+        });
     } else {
         cur.clear();
     }
@@ -1051,7 +1113,10 @@ fn repeated_lines(pages: &[Vec<String>]) -> HashSet<String> {
     let threshold = pages.len().div_ceil(2);
     for (k, &c) in &page_count {
         let avg = total_count[k] as f64 / c as f64;
-        if c >= threshold && avg <= HEADER_FOOTER_MAX_AVG_PER_PAGE && !strip_mask(k).trim().is_empty() {
+        if c >= threshold
+            && avg <= HEADER_FOOTER_MAX_AVG_PER_PAGE
+            && !strip_mask(k).trim().is_empty()
+        {
             repeated.insert(k.clone());
         }
     }
@@ -1125,7 +1190,10 @@ fn strip_running_headers_footers(pages: Vec<Vec<String>>) -> Vec<Vec<String>> {
     let mut repeated: HashSet<String> = HashSet::new();
     for (k, &c) in &page_count {
         let avg_per_page = total_count[k] as f64 / c as f64;
-        if c >= threshold && avg_per_page <= HEADER_FOOTER_MAX_AVG_PER_PAGE && !strip_mask(k).trim().is_empty() {
+        if c >= threshold
+            && avg_per_page <= HEADER_FOOTER_MAX_AVG_PER_PAGE
+            && !strip_mask(k).trim().is_empty()
+        {
             repeated.insert(k.clone());
         }
     }
@@ -1174,7 +1242,11 @@ mod tests {
     use super::*;
 
     fn gl(page: usize, text: &str) -> GeomLine {
-        GeomLine { text: text.to_string(), page, boxes: Vec::new() }
+        GeomLine {
+            text: text.to_string(),
+            page,
+            boxes: Vec::new(),
+        }
     }
 
     // A TOC-style page where only trailing page numbers change must be classified
@@ -1193,8 +1265,11 @@ mod tests {
             gl(0, "Table 14.1.7 Disease .... 20"),
         ];
         let (changes, _align) = classify(&a, &b);
-        assert!(changes.iter().all(|c| c.kind == ChangeKind::Modified),
-            "expected all Modified, got {:?}", changes.iter().map(|c| c.kind).collect::<Vec<_>>());
+        assert!(
+            changes.iter().all(|c| c.kind == ChangeKind::Modified),
+            "expected all Modified, got {:?}",
+            changes.iter().map(|c| c.kind).collect::<Vec<_>>()
+        );
         assert_eq!(changes.len(), 3);
     }
 
@@ -1203,7 +1278,10 @@ mod tests {
     #[test]
     fn inserted_page_shifts_alignment() {
         // Distinctive page contents so alignment is unambiguous.
-        let a = vec![gl(0, "alpha unique page one"), gl(1, "gamma unique page three")];
+        let a = vec![
+            gl(0, "alpha unique page one"),
+            gl(1, "gamma unique page three"),
+        ];
         let b = vec![
             gl(0, "alpha unique page one"),
             gl(1, "beta brand new page two"),
@@ -1213,7 +1291,9 @@ mod tests {
         // The two shared pages align; the new B page is added, not a global reshuffle.
         assert!(align.iter().any(|p| p.a_page == 0 && p.b_page == 0));
         assert!(align.iter().any(|p| p.a_page == 1 && p.b_page == 2));
-        assert!(changes.iter().any(|c| c.kind == ChangeKind::Added && c.b_page == Some(1)));
+        assert!(changes
+            .iter()
+            .any(|c| c.kind == ChangeKind::Added && c.b_page == Some(1)));
         assert!(changes.iter().all(|c| c.kind != ChangeKind::Removed));
     }
 }

@@ -6,9 +6,9 @@
 //! in per-sheet `SheetDiff` / `ExcelResult` containers with sheet names and
 //! sheet-level status.
 
+use crate::grid::{grid_diff, GridDiff, GridOptions, Init};
 use calamine::{open_workbook_auto, Data, Reader};
 use sha2::{Digest, Sha256};
-use crate::grid::{grid_diff, GridDiff, GridOptions, Init};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,8 +17,7 @@ const MAX_EXCEL_COLS: usize = 256;
 
 /// One sheet's diff result: wraps [`GridDiff`] with the sheet name and a
 /// sheet-level status (`equal` / `modified` / `added` / `removed`).
-#[derive(Debug, Default, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct SheetDiff {
     pub name: String,
     pub status: String,
@@ -26,8 +25,7 @@ pub struct SheetDiff {
     pub grid: GridDiff,
 }
 
-#[derive(Debug, Default, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct ExcelResult {
     #[serde(rename = "fileType")]
     pub file_type: String,
@@ -91,8 +89,14 @@ pub fn excel_diff_with(
         Some(read_workbook(path_b, &mut res)?)
     };
 
-    let sheets_a: Vec<String> = book_a.as_ref().map(|b| b.keys().cloned().collect()).unwrap_or_default();
-    let sheets_b: Vec<String> = book_b.as_ref().map(|b| b.keys().cloned().collect()).unwrap_or_default();
+    let sheets_a: Vec<String> = book_a
+        .as_ref()
+        .map(|b| b.keys().cloned().collect())
+        .unwrap_or_default();
+    let sheets_b: Vec<String> = book_b
+        .as_ref()
+        .map(|b| b.keys().cloned().collect())
+        .unwrap_or_default();
     let union = union_strings(&sheets_a, &sheets_b);
 
     for name in &union {
@@ -122,13 +126,23 @@ pub fn excel_diff_with(
             "added".into()
         } else if !has_b {
             "removed".into()
-        } else if grid.added_rows + grid.removed_rows + grid.modified_rows + grid.added_cols + grid.removed_cols > 0 {
+        } else if grid.added_rows
+            + grid.removed_rows
+            + grid.modified_rows
+            + grid.added_cols
+            + grid.removed_cols
+            > 0
+        {
             "modified".into()
         } else {
             "equal".into()
         };
 
-        res.sheets.push(SheetDiff { name: name.clone(), status, grid });
+        res.sheets.push(SheetDiff {
+            name: name.clone(),
+            status,
+            grid,
+        });
     }
 
     Ok(res)
@@ -158,10 +172,13 @@ fn read_workbook(path: &str, res: &mut ExcelResult) -> Result<Workbook, String> 
             rows.pop();
         }
         if truncated_rows {
-            res.notes.push(format!("sheet {name:?} truncated to {MAX_EXCEL_ROWS} rows"));
+            res.notes
+                .push(format!("sheet {name:?} truncated to {MAX_EXCEL_ROWS} rows"));
         }
         if truncated_cols {
-            res.notes.push(format!("sheet {name:?} truncated to {MAX_EXCEL_COLS} columns"));
+            res.notes.push(format!(
+                "sheet {name:?} truncated to {MAX_EXCEL_COLS} columns"
+            ));
         }
         out.insert(name, rows);
     }
@@ -188,7 +205,9 @@ pub fn content_fingerprint(path: &str) -> Option<String> {
     let mut wb = open_workbook_auto(path).ok()?;
     let mut hasher = Sha256::new();
     for name in wb.sheet_names().to_vec() {
-        let Ok(range) = wb.worksheet_range(&name) else { continue };
+        let Ok(range) = wb.worksheet_range(&name) else {
+            continue;
+        };
         hasher.update(name.as_bytes());
         hasher.update([0u8]);
         let mut rows: Vec<Vec<String>> = Vec::new();
@@ -218,7 +237,13 @@ fn cell_to_string(d: &Data) -> String {
         Data::String(s) => s.clone(),
         Data::Float(f) => format_float(*f),
         Data::Int(i) => i.to_string(),
-        Data::Bool(b) => if *b { "true".into() } else { "false".into() },
+        Data::Bool(b) => {
+            if *b {
+                "true".into()
+            } else {
+                "false".into()
+            }
+        }
         Data::DateTime(dt) => format_float(dt.as_f64()),
         Data::DateTimeIso(s) => s.clone(),
         Data::DurationIso(s) => s.clone(),
@@ -275,7 +300,9 @@ mod tests {
     use super::*;
 
     fn grid(rows: &[&[&str]]) -> Vec<Vec<String>> {
-        rows.iter().map(|r| r.iter().map(|s| s.to_string()).collect()).collect()
+        rows.iter()
+            .map(|r| r.iter().map(|s| s.to_string()).collect())
+            .collect()
     }
 
     #[test]

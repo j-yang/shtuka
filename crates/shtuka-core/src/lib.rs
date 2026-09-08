@@ -13,20 +13,20 @@
 //! - A unified [`dispatch`] that routes by extension to the right engine
 
 // Alignment algorithms.
-mod lcs;
-pub mod inline;
-pub mod lines;
 pub mod grid;
-pub mod unified;
+pub mod inline;
+mod lcs;
+pub mod lines;
 pub mod to_tree;
+pub mod unified;
 
 // Format engines.
-pub mod text;
-pub mod pdf;
 pub mod docx;
 pub mod excel;
-pub mod pptx;
 pub mod folder;
+pub mod pdf;
+pub mod pptx;
+pub mod text;
 
 // Clinical-domain modules.
 pub mod rtf;
@@ -41,8 +41,8 @@ use std::path::Path;
 pub use docx::DocxResult;
 pub use excel::ExcelResult;
 pub use pptx::PptxResult;
-pub use text::TextResult;
 pub use rtf::RtfResult;
+pub use text::TextResult;
 pub use track::{Snapshot, SnapshotResult, Track, TrackSummary};
 
 /// Lowercase hex encoding.

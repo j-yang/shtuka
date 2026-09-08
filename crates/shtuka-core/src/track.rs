@@ -510,7 +510,12 @@ fn ingest(
 }
 
 /// Diff two files and produce both a one-line summary and a structured ChangeSet.
-fn summarize_and_changeset(path_a: &str, path_b: &str, from_hash: &str, to_hash: &str) -> (String, Option<ChangeSet>) {
+fn summarize_and_changeset(
+    path_a: &str,
+    path_b: &str,
+    from_hash: &str,
+    to_hash: &str,
+) -> (String, Option<ChangeSet>) {
     match dispatch(path_a, path_b) {
         Ok(res) => {
             let cs = diff_result_to_changeset(&res, from_hash, to_hash);
@@ -540,19 +545,35 @@ fn diff_result_to_changeset(res: &DiffResult, from_hash: &str, to_hash: &str) ->
     }
     if let Some(text) = &res.text {
         let pair = lines_to_trees(&text.ops);
-        return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+        return Some(ChangeSet::new_patch(
+            patch_diff(&pair.a, &pair.b),
+            from_hash,
+            to_hash,
+        ));
     }
     if let Some(docx) = &res.docx {
         let pair = docx_to_trees(docx);
-        return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+        return Some(ChangeSet::new_patch(
+            patch_diff(&pair.a, &pair.b),
+            from_hash,
+            to_hash,
+        ));
     }
     if let Some(pptx) = &res.pptx {
         let pair = pptx_to_trees(pptx);
-        return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+        return Some(ChangeSet::new_patch(
+            patch_diff(&pair.a, &pair.b),
+            from_hash,
+            to_hash,
+        ));
     }
     if let Some(rtf) = &res.rtf {
         let pair = rtf_to_trees(rtf);
-        return Some(ChangeSet::new_patch(patch_diff(&pair.a, &pair.b), from_hash, to_hash));
+        return Some(ChangeSet::new_patch(
+            patch_diff(&pair.a, &pair.b),
+            from_hash,
+            to_hash,
+        ));
     }
     if let Some(xml) = &res.xml {
         // XML already has a TreeNode conversion; diff the two sides directly.

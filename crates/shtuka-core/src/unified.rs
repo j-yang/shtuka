@@ -14,16 +14,14 @@
 use crate::inline::{Op, OpType};
 
 /// One line in a hunk: context, deleted, or inserted.
-#[derive(Debug, Clone)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct HunkLine {
     pub kind: LineKind,
     pub text: String,
 }
 
 /// Kind of line within a unified diff hunk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LineKind {
     Context,
@@ -32,8 +30,7 @@ pub enum LineKind {
 }
 
 /// A hunk: a contiguous group of changes with surrounding context lines.
-#[derive(Debug, Clone)]
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Hunk {
     /// 1-based start line in the old (A) sequence.
     pub old_start: usize,
@@ -95,21 +92,36 @@ pub fn hunks(ops: &[Op], context: usize) -> Vec<Hunk> {
                 OpType::Equal => {
                     old_count += 1;
                     new_count += 1;
-                    lines.push(HunkLine { kind: LineKind::Context, text: op.old.clone() });
+                    lines.push(HunkLine {
+                        kind: LineKind::Context,
+                        text: op.old.clone(),
+                    });
                 }
                 OpType::Delete => {
                     old_count += 1;
-                    lines.push(HunkLine { kind: LineKind::Delete, text: op.old.clone() });
+                    lines.push(HunkLine {
+                        kind: LineKind::Delete,
+                        text: op.old.clone(),
+                    });
                 }
                 OpType::Insert => {
                     new_count += 1;
-                    lines.push(HunkLine { kind: LineKind::Insert, text: op.new.clone() });
+                    lines.push(HunkLine {
+                        kind: LineKind::Insert,
+                        text: op.new.clone(),
+                    });
                 }
                 OpType::Replace => {
                     old_count += 1;
                     new_count += 1;
-                    lines.push(HunkLine { kind: LineKind::Delete, text: op.old.clone() });
-                    lines.push(HunkLine { kind: LineKind::Insert, text: op.new.clone() });
+                    lines.push(HunkLine {
+                        kind: LineKind::Delete,
+                        text: op.old.clone(),
+                    });
+                    lines.push(HunkLine {
+                        kind: LineKind::Insert,
+                        text: op.new.clone(),
+                    });
                 }
             }
         }
@@ -159,9 +171,20 @@ fn format_hunk_header(h: &Hunk) -> String {
     // When count is 0, the line number should point to the line before the insertion.
     // Following GNU diff convention: start = (line == 0) ? 0 : line, but count 0
     // means the hunk is a pure insertion at that position.
-    let old_s = if h.old_count == 0 { h.old_start.saturating_sub(1) } else { h.old_start };
-    let new_s = if h.new_count == 0 { h.new_start.saturating_sub(1) } else { h.new_start };
-    format!("@@ -{},{} +{},{} @@\n", old_s, h.old_count, new_s, h.new_count)
+    let old_s = if h.old_count == 0 {
+        h.old_start.saturating_sub(1)
+    } else {
+        h.old_start
+    };
+    let new_s = if h.new_count == 0 {
+        h.new_start.saturating_sub(1)
+    } else {
+        h.new_start
+    };
+    format!(
+        "@@ -{},{} +{},{} @@\n",
+        old_s, h.old_count, new_s, h.new_count
+    )
 }
 
 #[cfg(test)]

@@ -18,10 +18,18 @@ pub(crate) fn lcs_diff(a: &[String], b: &[String]) -> Vec<Op> {
     let n = a.len();
     let m = b.len();
     if n == 0 {
-        return b.iter().enumerate().map(|(j, s)| Op::insert(j + 1, s)).collect();
+        return b
+            .iter()
+            .enumerate()
+            .map(|(j, s)| Op::insert(j + 1, s))
+            .collect();
     }
     if m == 0 {
-        return a.iter().enumerate().map(|(i, s)| Op::delete(i + 1, s)).collect();
+        return a
+            .iter()
+            .enumerate()
+            .map(|(i, s)| Op::delete(i + 1, s))
+            .collect();
     }
     let mut dp = vec![vec![0u32; m + 1]; n + 1];
     for i in 1..=n {
@@ -100,7 +108,10 @@ mod tests {
     fn lcs_basic() {
         let ops = lcs_diff(&sv(&["a", "b", "c"]), &sv(&["a", "x", "c"]));
         let tags: Vec<OpType> = ops.iter().map(|o| o.typ).collect();
-        assert_eq!(tags, vec![OpType::Equal, OpType::Delete, OpType::Insert, OpType::Equal]);
+        assert_eq!(
+            tags,
+            vec![OpType::Equal, OpType::Delete, OpType::Insert, OpType::Equal]
+        );
     }
 
     #[test]

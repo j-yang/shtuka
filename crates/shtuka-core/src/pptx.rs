@@ -10,11 +10,11 @@
 
 use std::io::Read;
 
-use quick_xml::events::Event;
-use quick_xml::Reader;
 #[cfg(test)]
 use crate::inline::OpType;
 use crate::lines::diff;
+use quick_xml::events::Event;
+use quick_xml::Reader;
 
 /// Minimum Jaccard similarity to confirm a positional slide match. Lower than
 /// the reorder threshold because position agreement is already strong evidence.
@@ -26,8 +26,7 @@ const REORDER_MATCH_THRESHOLD: f64 = 0.5;
 use serde::{Deserialize, Serialize};
 
 /// One slide's content: its 1-based slide number and the text lines it contains.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SlideContent {
     /// 1-based slide number.
     pub slide: usize,
@@ -36,8 +35,7 @@ pub struct SlideContent {
 }
 
 /// One aligned slide pair in the diff output.
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SlideDiff {
     /// "equal" | "modified" | "added" | "removed".
     pub status: String,
@@ -52,8 +50,7 @@ pub struct SlideDiff {
     pub ops: Vec<crate::inline::Op>,
 }
 
-#[derive(Debug, Default, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct PptxResult {
     #[serde(rename = "fileType")]
     pub file_type: String,
@@ -97,7 +94,8 @@ pub fn pptx_diff(path_a: &str, path_b: &str) -> Result<PptxResult, String> {
                 } else {
                     sd.status = "modified".into();
                     let raw = diff(a_text, b_text);
-                    sd.ops = crate::inline::pair_replacements(raw, crate::inline::DEFAULT_SIMILARITY);
+                    sd.ops =
+                        crate::inline::pair_replacements(raw, crate::inline::DEFAULT_SIMILARITY);
                     res.modified += 1;
                 }
             }
@@ -139,7 +137,10 @@ fn align_slides(a: &[SlideContent], b: &[SlideContent]) -> Vec<SlidePair> {
             let sim = slide_similarity(&sa.lines, &b[i].lines);
             if sim >= POSITIONAL_MATCH_THRESHOLD {
                 used_b[i] = true;
-                pairs.push(SlidePair { a: Some(i), b: Some(i) });
+                pairs.push(SlidePair {
+                    a: Some(i),
+                    b: Some(i),
+                });
                 continue;
             }
         }
@@ -159,17 +160,26 @@ fn align_slides(a: &[SlideContent], b: &[SlideContent]) -> Vec<SlidePair> {
         if let Some(j) = best_j {
             if best_sim >= REORDER_MATCH_THRESHOLD {
                 used_b[j] = true;
-                pairs.push(SlidePair { a: Some(i), b: Some(j) });
+                pairs.push(SlidePair {
+                    a: Some(i),
+                    b: Some(j),
+                });
                 continue;
             }
         }
-        pairs.push(SlidePair { a: Some(i), b: None });
+        pairs.push(SlidePair {
+            a: Some(i),
+            b: None,
+        });
     }
 
     // Leftover B slides are additions.
     for (j, _) in b.iter().enumerate() {
         if !used_b[j] {
-            pairs.push(SlidePair { a: None, b: Some(j) });
+            pairs.push(SlidePair {
+                a: None,
+                b: Some(j),
+            });
         }
     }
 
@@ -312,8 +322,14 @@ mod tests {
     #[test]
     fn align_identical_slides() {
         let a = vec![
-            SlideContent { slide: 1, lines: vec!["A".into(), "B".into()] },
-            SlideContent { slide: 2, lines: vec!["C".into()] },
+            SlideContent {
+                slide: 1,
+                lines: vec!["A".into(), "B".into()],
+            },
+            SlideContent {
+                slide: 2,
+                lines: vec!["C".into()],
+            },
         ];
         let b = a.clone();
         let pairs = align_slides(&a, &b);
@@ -323,10 +339,19 @@ mod tests {
 
     #[test]
     fn align_with_added_slide() {
-        let a = vec![SlideContent { slide: 1, lines: vec!["A".into()] }];
+        let a = vec![SlideContent {
+            slide: 1,
+            lines: vec!["A".into()],
+        }];
         let b = vec![
-            SlideContent { slide: 1, lines: vec!["A".into()] },
-            SlideContent { slide: 2, lines: vec!["NEW".into()] },
+            SlideContent {
+                slide: 1,
+                lines: vec!["A".into()],
+            },
+            SlideContent {
+                slide: 2,
+                lines: vec!["NEW".into()],
+            },
         ];
         let pairs = align_slides(&a, &b);
         assert_eq!(pairs.len(), 2);
@@ -336,10 +361,19 @@ mod tests {
     #[test]
     fn align_with_removed_slide() {
         let a = vec![
-            SlideContent { slide: 1, lines: vec!["A".into()] },
-            SlideContent { slide: 2, lines: vec!["GONE".into()] },
+            SlideContent {
+                slide: 1,
+                lines: vec!["A".into()],
+            },
+            SlideContent {
+                slide: 2,
+                lines: vec!["GONE".into()],
+            },
         ];
-        let b = vec![SlideContent { slide: 1, lines: vec!["A".into()] }];
+        let b = vec![SlideContent {
+            slide: 1,
+            lines: vec!["A".into()],
+        }];
         let pairs = align_slides(&a, &b);
         assert_eq!(pairs.len(), 2);
         assert!(pairs[1].a.is_some() && pairs[1].b.is_none());

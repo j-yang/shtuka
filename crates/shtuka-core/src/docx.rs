@@ -163,15 +163,23 @@ pub fn docx_diff(path_a: &str, path_b: &str) -> Result<DocxResult, String> {
                 let b = blocks_b.get(op.b).cloned();
                 // Word-level segments only make sense for paragraph↔paragraph.
                 let (mut a_segs, mut b_segs) = (Vec::new(), Vec::new());
-                if let (Some(Block::Paragraph { text: ta, .. }), Some(Block::Paragraph { text: tb, .. })) =
-                    (&a, &b)
+                if let (
+                    Some(Block::Paragraph { text: ta, .. }),
+                    Some(Block::Paragraph { text: tb, .. }),
+                ) = (&a, &b)
                 {
                     if let Some((sa, sb)) = inline_segments(ta, tb, DEFAULT_SIMILARITY) {
                         a_segs = sa;
                         b_segs = sb;
                     }
                 }
-                res.rows.push(DocxRow { status: "modified".into(), a, b, a_segs, b_segs });
+                res.rows.push(DocxRow {
+                    status: "modified".into(),
+                    a,
+                    b,
+                    a_segs,
+                    b_segs,
+                });
             }
         }
     }
@@ -186,7 +194,11 @@ fn block_sig(b: &Block) -> String {
     match b {
         Block::Paragraph { text, .. } => format!("P:{text}"),
         Block::Table { rows } => {
-            let flat: String = rows.iter().map(|r| r.join("\t")).collect::<Vec<_>>().join("\n");
+            let flat: String = rows
+                .iter()
+                .map(|r| r.join("\t"))
+                .collect::<Vec<_>>()
+                .join("\n");
             format!("T:{flat}")
         }
         Block::Image { hash, .. } => format!("I:{hash}"),
@@ -263,8 +275,8 @@ fn parse_document_xml(xml: &str, media: &HashMap<String, (String, String)>) -> V
     let mut text_buf = String::new();
     let mut in_rpr = false; // inside <w:rPr> (run properties)
     let mut in_ppr = false; // inside <w:pPr> (paragraph properties)
-    // Images collected within the current paragraph (emitted as their own blocks
-    // after the paragraph text, preserving reading order well enough).
+                            // Images collected within the current paragraph (emitted as their own blocks
+                            // after the paragraph text, preserving reading order well enough).
     let mut para_images: Vec<Block> = Vec::new();
     // <wp:extent> precedes its <a:blip> in a drawing, so stash the size here and
     // apply it to the next image we push.
@@ -390,7 +402,9 @@ fn parse_document_xml(xml: &str, media: &HashMap<String, (String, String)>) -> V
                     "tbl" => {
                         table_depth -= 1;
                         if table_depth == 0 {
-                            blocks.push(Block::Table { rows: std::mem::take(&mut cur_table_rows) });
+                            blocks.push(Block::Table {
+                                rows: std::mem::take(&mut cur_table_rows),
+                            });
                         }
                     }
                     "p" if table_depth == 0 => {
@@ -511,7 +525,7 @@ fn sha256(bytes: &[u8]) -> [u8; 32] {
 /// Minimal standard base64 encoder (no external dependency).
 fn base64_encode(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
         let b0 = chunk[0] as u32;
         let b1 = *chunk.get(1).unwrap_or(&0) as u32;
@@ -519,8 +533,16 @@ fn base64_encode(data: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(T[((n >> 18) & 63) as usize] as char);
         out.push(T[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { T[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            T[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -556,7 +578,9 @@ mod tests {
         } else {
             panic!("expected paragraph");
         }
-        assert!(matches!(&blocks[1], Block::Table { rows } if rows == &vec![vec!["A1".to_string(), "B1".to_string()]]));
+        assert!(
+            matches!(&blocks[1], Block::Table { rows } if rows == &vec![vec!["A1".to_string(), "B1".to_string()]])
+        );
     }
 
     #[test]
